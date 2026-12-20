@@ -1,0 +1,1366 @@
+/* ==========================================================================
+   ERP Common UI Components - Unified Design System & Styles
+   Static slight curved edges (6px) with dynamic sizing & light/dark theme
+   ========================================================================== */
+
+:root {
+  --erp-radius: 6px;
+  --erp-transition: all 0.16s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Light Theme Palette */
+  --erp-bg-surface: #ffffff;
+  --erp-bg-input: #ffffff;
+  --erp-bg-muted: #f8fafc;
+  --erp-bg-hover: #f1f5f9;
+  --erp-bg-selected: #eef2ff;
+
+  --erp-text-main: #0f172a;
+  --erp-text-muted: #64748b;
+  --erp-text-placeholder: #94a3b8;
+  --erp-text-disabled: #94a3b8;
+
+  --erp-border: #cbd5e1;
+  --erp-border-subtle: #e2e8f0;
+  --erp-border-hover: #94a3b8;
+  --erp-border-focus: #4f46e5;
+  --erp-ring-focus: rgba(79, 70, 229, 0.16);
+
+  --erp-error-border: #ef4444;
+  --erp-error-ring: rgba(239, 68, 68, 0.16);
+  --erp-error-text: #dc2626;
+  --erp-danger-bg: #fef2f2;
+  --erp-danger-hover: #fee2e2;
+
+  --erp-success-bg: #ecfdf5;
+  --erp-success-text: #047857;
+  --erp-success-border: #a7f3d0;
+
+  --erp-warning-bg: #fffbeb;
+  --erp-warning-text: #b45309;
+  --erp-warning-border: #fde68a;
+
+  --erp-shadow-dropdown: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --erp-bg-surface: #181d29;
+    --erp-bg-input: #111622;
+    --erp-bg-muted: #1e2433;
+    --erp-bg-hover: #252d40;
+    --erp-bg-selected: rgba(99, 102, 241, 0.18);
+
+    --erp-text-main: #f1f5f9;
+    --erp-text-muted: #94a3b8;
+    --erp-text-placeholder: #64748b;
+    --erp-text-disabled: #475569;
+
+    --erp-border: #334155;
+    --erp-border-subtle: #262e40;
+    --erp-border-hover: #475569;
+    --erp-border-focus: #818cf8;
+    --erp-ring-focus: rgba(129, 140, 248, 0.25);
+
+    --erp-error-border: #f87171;
+    --erp-error-ring: rgba(248, 113, 113, 0.25);
+    --erp-error-text: #fca5a5;
+    --erp-danger-bg: rgba(239, 68, 68, 0.12);
+    --erp-danger-hover: rgba(239, 68, 68, 0.2);
+
+    --erp-success-bg: rgba(16, 185, 129, 0.14);
+    --erp-success-text: #6ee7b7;
+    --erp-success-border: rgba(16, 185, 129, 0.35);
+
+    --erp-warning-bg: rgba(245, 158, 11, 0.14);
+    --erp-warning-text: #fcd34d;
+    --erp-warning-border: rgba(245, 158, 11, 0.35);
+
+    --erp-shadow-dropdown: 0 12px 30px -4px rgba(0, 0, 0, 0.55), 0 8px 12px -6px rgba(0, 0, 0, 0.4);
+  }
+}
+
+/* ==========================================================================
+   1. LABEL COMPONENT
+   ========================================================================== */
+.erp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: inherit;
+  font-weight: 500;
+  color: var(--erp-text-main);
+  user-select: none;
+  line-height: 1.3;
+  margin-bottom: 5px;
+  transition: color 0.15s ease;
+}
+
+.erp-label-muted {
+  color: var(--erp-text-muted);
+}
+
+.erp-label-required {
+  color: var(--erp-error-text);
+  font-weight: 700;
+  margin-left: 1px;
+}
+
+.erp-label-tooltip {
+  display: inline-flex;
+  align-items: center;
+  color: var(--erp-text-muted);
+  cursor: help;
+}
+
+.erp-label-sm {
+  font-size: 0.76rem;
+  letter-spacing: 0.01em;
+}
+
+.erp-label-md {
+  font-size: 0.825rem;
+}
+
+.erp-label-lg {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   2. TEXT BOX & TEXT AREA COMPONENTS (Static Slight Curve: 6px)
+   ========================================================================== */
+.erp-textbox-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.erp-textbox,
+.erp-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: inherit;
+  color: var(--erp-text-main);
+  background-color: var(--erp-bg-input);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-radius) !important;
+  outline: none;
+  transition: var(--erp-transition);
+}
+
+.erp-textarea {
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.45;
+}
+
+.erp-textbox::placeholder,
+.erp-textarea::placeholder {
+  color: var(--erp-text-placeholder);
+  opacity: 1;
+}
+
+.erp-textbox:hover:not(:disabled):not(:read-only),
+.erp-textarea:hover:not(:disabled):not(:read-only) {
+  border-color: var(--erp-border-hover);
+}
+
+.erp-textbox:focus,
+.erp-textarea:focus {
+  border-color: var(--erp-border-focus);
+  box-shadow: 0 0 0 3px var(--erp-ring-focus);
+}
+
+.erp-textbox:disabled,
+.erp-textarea:disabled {
+  background-color: var(--erp-bg-muted);
+  color: var(--erp-text-disabled);
+  border-color: var(--erp-border-subtle);
+  cursor: not-allowed;
+}
+
+.erp-textbox:read-only,
+.erp-textarea:read-only {
+  background-color: var(--erp-bg-muted);
+  cursor: default;
+}
+
+/* Dynamic Sizes */
+.erp-textbox-sm {
+  height: 32px;
+  padding: 4px 10px;
+  font-size: 0.8125rem;
+}
+
+.erp-textbox-md {
+  height: 38px;
+  padding: 7px 11px;
+  font-size: 0.875rem;
+}
+
+.erp-textbox-lg {
+  height: 46px;
+  padding: 10px 14px;
+  font-size: 1rem;
+}
+
+.erp-textarea-sm {
+  padding: 6px 10px;
+  font-size: 0.8125rem;
+}
+
+.erp-textarea-md {
+  padding: 8px 11px;
+  font-size: 0.875rem;
+}
+
+.erp-textarea-lg {
+  padding: 10px 14px;
+  font-size: 1rem;
+}
+
+.erp-textbox-has-prefix {
+  padding-left: 34px !important;
+}
+
+.erp-textbox-has-suffix {
+  padding-right: 34px !important;
+}
+
+.erp-textbox-has-both {
+  padding-left: 34px !important;
+  padding-right: 34px !important;
+}
+
+.erp-textbox-prefix-icon,
+.erp-textbox-suffix-icon {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--erp-text-muted);
+  pointer-events: none;
+}
+
+.erp-textbox-prefix-icon {
+  left: 10px;
+}
+
+.erp-textbox-suffix-icon {
+  right: 10px;
+  pointer-events: auto;
+}
+
+.erp-textbox-clear-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 50%;
+  color: var(--erp-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.erp-textbox-clear-btn:hover {
+  color: var(--erp-text-main);
+  background-color: var(--erp-bg-hover);
+}
+
+.erp-textbox-error {
+  border-color: var(--erp-error-border) !important;
+}
+
+.erp-textbox-error:focus,
+.erp-textbox-error:focus-visible {
+  box-shadow: 0 0 0 3px var(--erp-error-ring) !important;
+}
+
+/* ==========================================================================
+   3. LABELED FIELD CELLS (LabelTextBox, LabelTextArea, LabelDropdown)
+   ========================================================================== */
+.erp-label-textbox-container {
+  display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.erp-label-textbox-vertical {
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+}
+
+.erp-label-textbox-horizontal {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.erp-label-textbox-horizontal .erp-label {
+  margin-bottom: 0;
+  min-width: 130px;
+  flex-shrink: 0;
+}
+
+.erp-field-control {
+  width: 100%;
+  min-width: 0;
+}
+
+.erp-field-feedback {
+  margin-top: 4px;
+  font-size: 0.76rem;
+  line-height: 1.3;
+}
+
+.erp-field-error {
+  color: var(--erp-error-text);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.erp-field-helper {
+  color: var(--erp-text-muted);
+}
+
+/* ==========================================================================
+   4. SEARCHABLE DROPDOWN COMPONENT (Static Slight Curve: 6px)
+   ========================================================================== */
+.erp-dropdown-wrapper {
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  font-family: inherit;
+  text-align: left;
+  width: 100%;
+}
+
+.erp-dropdown-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  background-color: var(--erp-bg-input);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-radius) !important;
+  color: var(--erp-text-main);
+  cursor: pointer;
+  outline: none;
+  transition: var(--erp-transition);
+  text-align: left;
+  user-select: none;
+  font-family: inherit;
+}
+
+.erp-dropdown-trigger:hover:not(:disabled) {
+  border-color: var(--erp-border-hover);
+}
+
+.erp-dropdown-trigger.erp-dropdown-open,
+.erp-dropdown-trigger:focus-visible {
+  border-color: var(--erp-border-focus);
+  box-shadow: 0 0 0 3px var(--erp-ring-focus);
+}
+
+.erp-dropdown-trigger:disabled {
+  background-color: var(--erp-bg-muted);
+  color: var(--erp-text-disabled);
+  border-color: var(--erp-border-subtle);
+  cursor: not-allowed;
+}
+
+.erp-dropdown-trigger-sm {
+  height: 32px;
+  padding: 4px 10px;
+  font-size: 0.8125rem;
+}
+
+.erp-dropdown-trigger-md {
+  height: 38px;
+  padding: 7px 11px;
+  font-size: 0.875rem;
+}
+
+.erp-dropdown-trigger-lg {
+  height: 46px;
+  padding: 10px 14px;
+  font-size: 1rem;
+}
+
+.erp-dropdown-value-container {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.erp-dropdown-placeholder {
+  color: var(--erp-text-placeholder);
+}
+
+.erp-dropdown-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-left: 6px;
+  color: var(--erp-text-muted);
+}
+
+.erp-dropdown-chevron {
+  transition: transform 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.erp-dropdown-chevron-rotated {
+  transform: rotate(180deg);
+}
+
+.erp-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 210px;
+  z-index: 3000;
+  background-color: var(--erp-bg-surface);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-radius) !important;
+  box-shadow: var(--erp-shadow-dropdown);
+  overflow: hidden;
+  animation: erpDropdownSlide 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  flex-direction: column;
+}
+
+.erp-dropdown-menu-portal {
+  box-sizing: border-box;
+  font-family: inherit;
+  text-align: left;
+}
+
+@keyframes erpDropdownSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.erp-dropdown-search-box {
+  padding: 8px;
+  border-bottom: 1px solid var(--erp-border-subtle);
+  background-color: var(--erp-bg-surface);
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.erp-dropdown-search-icon {
+  position: absolute;
+  left: 16px;
+  color: var(--erp-text-muted);
+  pointer-events: none;
+}
+
+.erp-dropdown-search-input {
+  width: 100%;
+  padding: 6px 10px 6px 30px;
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-radius) !important;
+  background-color: var(--erp-bg-input);
+  color: var(--erp-text-main);
+  outline: none;
+  transition: var(--erp-transition);
+}
+
+.erp-dropdown-search-input:focus {
+  border-color: var(--erp-border-focus);
+  box-shadow: 0 0 0 2px var(--erp-ring-focus);
+}
+
+.erp-dropdown-list {
+  max-height: 230px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  box-sizing: border-box;
+}
+
+.erp-dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: var(--erp-radius) !important;
+  font-size: 0.85rem;
+  color: var(--erp-text-main);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+  user-select: none;
+}
+
+.erp-dropdown-item:hover,
+.erp-dropdown-item-focused {
+  background-color: var(--erp-bg-hover);
+}
+
+.erp-dropdown-item-selected {
+  background-color: var(--erp-bg-selected) !important;
+  font-weight: 500;
+  color: var(--erp-border-focus);
+}
+
+.erp-dropdown-item-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.erp-dropdown-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.erp-dropdown-item-subtitle {
+  font-size: 0.74rem;
+  color: var(--erp-text-muted);
+}
+
+.erp-dropdown-item-highlight {
+  background-color: rgba(99, 102, 241, 0.2);
+  color: inherit;
+  font-weight: 600;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.erp-dropdown-empty,
+.erp-dropdown-loading {
+  padding: 16px 12px;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--erp-text-muted);
+}
+
+/* ==========================================================================
+   5. CHECKBOX & READ-ONLY VALUE CELLS
+   ========================================================================== */
+.erp-checkbox-cell {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+  user-select: none;
+  padding: 6px 2px;
+}
+
+.erp-checkbox-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.erp-checkbox-input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--erp-border-focus);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.erp-checkbox-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.erp-checkbox-label {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--erp-text-main);
+  line-height: 1.3;
+}
+
+.erp-checkbox-desc {
+  font-size: 0.75rem;
+  color: var(--erp-text-muted);
+  line-height: 1.3;
+}
+
+.erp-readonly-value {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--erp-border-subtle);
+  background: var(--erp-bg-muted);
+  color: var(--erp-text-main);
+  border-radius: var(--erp-radius);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.erp-readonly-bare {
+  border: none;
+  background: transparent;
+  padding-inline: 2px !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+.erp-readonly-sm {
+  min-height: 32px;
+  padding: 6px 10px;
+  font-size: 0.8125rem;
+}
+
+.erp-readonly-md {
+  min-height: 38px;
+  padding: 8px 11px;
+  font-size: 0.875rem;
+}
+
+.erp-readonly-lg {
+  min-height: 46px;
+  padding: 10px 14px;
+  font-size: 1rem;
+}
+
+.erp-readonly-strong {
+  font-weight: 600;
+}
+
+.erp-readonly-accent {
+  font-weight: 700;
+  color: var(--erp-border-focus);
+}
+
+/* ==========================================================================
+   6. TRANSACTION & ACTION BUTTONS (Static Slight Curve: 6px)
+   ========================================================================== */
+.erp-tx-form-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: inherit;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: var(--erp-radius) !important;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: var(--erp-transition);
+}
+
+.erp-tx-form-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--erp-ring-focus);
+}
+
+.erp-tx-form-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.erp-tx-form-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.erp-tx-form-btn-full {
+  width: 100%;
+}
+
+.erp-tx-form-btn-sm {
+  height: 32px;
+  padding: 0 11px;
+  font-size: 0.8125rem;
+}
+
+.erp-tx-form-btn-md {
+  height: 38px;
+  padding: 0 15px;
+  font-size: 0.85rem;
+}
+
+.erp-tx-form-btn-lg {
+  height: 46px;
+  padding: 0 20px;
+  font-size: 0.95rem;
+}
+
+.erp-btn-icon-only {
+  padding: 0;
+  width: 32px;
+}
+
+.erp-tx-form-btn-primary,
+.erp-btn-primary {
+  background-color: var(--erp-border-focus);
+  border-color: var(--erp-border-focus);
+  color: #ffffff;
+}
+
+.erp-tx-form-btn-primary:hover:not(:disabled),
+.erp-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.erp-tx-form-btn-secondary,
+.erp-btn-secondary {
+  background-color: var(--erp-bg-selected);
+  border-color: var(--erp-border-subtle);
+  color: var(--erp-border-focus);
+}
+
+.erp-tx-form-btn-secondary:hover:not(:disabled),
+.erp-btn-secondary:hover:not(:disabled) {
+  background-color: var(--erp-bg-hover);
+  border-color: var(--erp-border-focus);
+}
+
+.erp-tx-form-btn-outline,
+.erp-btn-outline {
+  background-color: var(--erp-bg-surface);
+  border-color: var(--erp-border);
+  color: var(--erp-text-main);
+}
+
+.erp-tx-form-btn-outline:hover:not(:disabled),
+.erp-btn-outline:hover:not(:disabled) {
+  border-color: var(--erp-border-hover);
+  background-color: var(--erp-bg-hover);
+}
+
+.erp-btn-danger {
+  background-color: var(--erp-danger-bg);
+  border-color: var(--erp-error-border);
+  color: var(--erp-error-text);
+}
+
+.erp-btn-danger:hover:not(:disabled) {
+  background-color: var(--erp-danger-hover);
+}
+
+.erp-btn-ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--erp-text-muted);
+}
+
+.erp-btn-ghost:hover:not(:disabled) {
+  background-color: var(--erp-bg-hover);
+  color: var(--erp-text-main);
+}
+
+/* ==========================================================================
+   7. FORM HEADER, SECTIONS, GRID & STATUS BADGES
+   ========================================================================== */
+.erp-form-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.erp-form-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--erp-border-subtle);
+}
+
+.erp-form-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.erp-form-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.erp-form-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.erp-form-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--erp-text-main);
+  letter-spacing: -0.01em;
+}
+
+.erp-form-subtitle {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--erp-text-muted);
+}
+
+.erp-form-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.erp-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+}
+
+.erp-status-draft {
+  background: var(--erp-bg-muted);
+  border-color: var(--erp-border);
+  color: var(--erp-text-muted);
+}
+
+.erp-status-submitted {
+  background: var(--erp-success-bg);
+  border-color: var(--erp-success-border);
+  color: var(--erp-success-text);
+}
+
+.erp-status-info {
+  background: var(--erp-bg-selected);
+  border-color: var(--erp-border-focus);
+  color: var(--erp-border-focus);
+}
+
+.erp-status-warning {
+  background: var(--erp-warning-bg);
+  border-color: var(--erp-warning-border);
+  color: var(--erp-warning-text);
+}
+
+.erp-status-cancelled {
+  background: var(--erp-danger-bg);
+  border-color: var(--erp-error-border);
+  color: var(--erp-error-text);
+  text-decoration: line-through;
+}
+
+.erp-form-banner-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--erp-radius);
+  border: 1px solid var(--erp-warning-border);
+  background: var(--erp-warning-bg);
+  color: var(--erp-warning-text);
+  font-size: 0.84rem;
+}
+
+.erp-form-banner-warning-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.erp-revision-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.erp-revision-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--erp-border);
+  background: var(--erp-bg-surface);
+  color: var(--erp-text-main);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.erp-revision-chip:hover {
+  border-color: var(--erp-border-focus);
+  color: var(--erp-border-focus);
+}
+
+.erp-revision-chip.active {
+  border-color: var(--erp-border-focus);
+  background: var(--erp-bg-selected);
+  color: var(--erp-border-focus);
+  font-weight: 600;
+}
+
+.erp-form-section {
+  border: 1px solid var(--erp-border-subtle);
+  border-radius: var(--erp-radius);
+  padding: 18px 20px;
+  background: var(--erp-bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.erp-form-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--erp-border-subtle);
+}
+
+.erp-form-section-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--erp-text-main);
+}
+
+.erp-form-section-desc {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--erp-text-muted);
+}
+
+.erp-form-grid {
+  display: grid;
+  gap: 14px 16px;
+  align-items: start;
+}
+
+.erp-form-grid-1 {
+  grid-template-columns: 1fr;
+}
+
+.erp-form-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.erp-form-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.erp-form-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.erp-form-split-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(290px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.erp-form-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--erp-border-subtle);
+}
+
+.erp-form-banner-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--erp-radius);
+  border: 1px solid var(--erp-error-border);
+  background: var(--erp-danger-bg);
+  color: var(--erp-error-text);
+  font-size: 0.84rem;
+}
+
+/* ==========================================================================
+   8. EDITABLE GRID (Line Items / Allocations Table)
+   ========================================================================== */
+.erp-grid-container {
+  border: 1px solid var(--erp-border-subtle);
+  border-radius: var(--erp-radius);
+  background: var(--erp-bg-surface);
+  overflow: visible;
+}
+
+.erp-grid-scroll {
+  overflow-x: auto;
+  overflow-y: visible;
+}
+
+.erp-grid-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.erp-grid-th {
+  background: var(--erp-bg-muted);
+  border-bottom: 1px solid var(--erp-border-subtle);
+  padding: 8px 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.erp-grid-th-label {
+  margin-bottom: 0 !important;
+  display: flex;
+  width: 100%;
+  color: var(--erp-text-muted);
+}
+
+.erp-grid-td {
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--erp-border-subtle);
+  vertical-align: middle;
+}
+
+.erp-grid-tr:last-child .erp-grid-td {
+  border-bottom: none;
+}
+
+.erp-grid-idx {
+  width: 34px;
+  text-align: center !important;
+  color: var(--erp-text-muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-grid-empty {
+  padding: 26px 12px;
+  text-align: center;
+  color: var(--erp-text-muted);
+  font-size: 0.84rem;
+}
+
+.erp-grid-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--erp-bg-muted);
+  border-top: 1px solid var(--erp-border-subtle);
+  border-radius: 0 0 var(--erp-radius) var(--erp-radius);
+}
+
+/* ==========================================================================
+   9. TOTALS SUMMARY CARD
+   ========================================================================== */
+.erp-totals-card {
+  border: 1px solid var(--erp-border-subtle);
+  border-radius: var(--erp-radius);
+  background: var(--erp-bg-muted);
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.erp-totals-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 0.86rem;
+  color: var(--erp-text-muted);
+}
+
+.erp-totals-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--erp-text-main);
+  font-weight: 500;
+}
+
+.erp-totals-strong {
+  font-weight: 600;
+  color: var(--erp-text-main);
+}
+
+.erp-totals-accent {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--erp-text-main);
+}
+
+.erp-totals-accent .erp-totals-value {
+  color: var(--erp-border-focus);
+  font-weight: 700;
+}
+
+.erp-totals-divider {
+  height: 1px;
+  background: var(--erp-border-subtle);
+  margin: 4px 0;
+}
+
+/* Simple List Table for Tabs */
+.erp-list-table-wrap {
+  margin-top: 18px;
+  border: 1px solid var(--erp-border-subtle);
+  border-radius: var(--erp-radius);
+  overflow-x: auto;
+}
+
+.erp-list-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.erp-list-table th {
+  text-align: left;
+  padding: 10px 14px;
+  background: var(--erp-bg-muted);
+  border-bottom: 1px solid var(--erp-border-subtle);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--erp-text-muted);
+  white-space: nowrap;
+}
+
+.erp-list-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--erp-border-subtle);
+  color: var(--erp-text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-list-table tr:last-child td {
+  border-bottom: none;
+}
+
+.erp-list-table tbody tr:hover {
+  background: var(--erp-bg-muted);
+}
+
+@media (max-width: 1024px) {
+  .erp-form-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .erp-form-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .erp-form-split-bottom {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .erp-form-grid-4,
+  .erp-form-grid-3,
+  .erp-form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .erp-form-section {
+    padding: 14px;
+  }
+}
+
+
+/* ==========================================================================
+   10. MINIMAL MODAL DIALOG (View Forms & Overlays)
+   ========================================================================== */
+.erp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+  animation: erpModalFade 0.14s ease-out;
+}
+
+@keyframes erpModalFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.erp-modal-dialog {
+  width: 100%;
+  max-height: calc(100vh - 40px);
+  background: var(--erp-bg-surface);
+  border: 1px solid var(--erp-border-subtle);
+  border-radius: var(--erp-radius);
+  box-shadow: var(--erp-shadow-dropdown);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  text-align: left;
+}
+
+.erp-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--erp-border-subtle);
+  background: var(--erp-bg-muted);
+  flex-shrink: 0;
+}
+
+.erp-modal-body {
+  padding: 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.erp-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--erp-border-subtle);
+  background: var(--erp-bg-muted);
+  flex-shrink: 0;
+}
+
+.erp-list-row-clickable {
+  cursor: pointer;
+}
+
+.erp-list-doc-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--erp-border-focus);
+  cursor: pointer;
+  text-align: left;
+}
+
+.erp-list-doc-link:hover {
+  text-decoration: underline;
+}
+
+
+/* ==========================================================================
+   11. PORTALED ACTION MENU ("Make ▾") & ROW ACTION GROUP
+   ========================================================================== */
+.erp-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.erp-action-menu {
+  z-index: 3100;
+  background: var(--erp-bg-surface);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-radius);
+  box-shadow: var(--erp-shadow-dropdown);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+}
+
+.erp-action-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--erp-radius);
+  background: transparent;
+  color: var(--erp-text-main);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.erp-action-menu-item:hover:not(:disabled) {
+  background: var(--erp-bg-hover);
+  color: var(--erp-border-focus);
+}
+
+.erp-action-menu-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.erp-action-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--erp-text-muted);
+}
+
+.erp-modal-footer-split {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.erp-modal-footer-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
