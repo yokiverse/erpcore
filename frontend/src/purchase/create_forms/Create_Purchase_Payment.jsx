@@ -14,7 +14,6 @@ import {
   TotalsSummary,
 } from '../../components/commonItems.tsx';
 import {
-  SUPPLIERS,
   CURRENCIES,
   MODES_OF_PAYMENT,
   PAYABLE_ACCOUNTS,
@@ -32,6 +31,8 @@ import {
   fetchPurchaseReceiptDetail,
   fetchPurchaseInvoiceDetail,
 } from '../../components/purchase.js';
+import { useSuppliers } from '../../supplier/useSuppliers.js';
+import CreateSupplier from '../../supplier/create_forms/Create_Supplier.jsx';
 
 export default function CreatePurchasePayment({
   onCancel,
@@ -44,6 +45,8 @@ export default function CreatePurchasePayment({
   const displayDocNo = editDocNo || docNumber;
 
   const [supplier, setSupplier] = useState(null);
+  const { supplierOptions, loading: suppliersLoading, upsertSupplier } = useSuppliers();
+  const [quickSupplierQuery, setQuickSupplierQuery] = useState(null);
   const [postingDate, setPostingDate] = useState(getTodayISO());
   const [modeOfPayment, setModeOfPayment] = useState('Bank Transfer');
   const [paidFrom, setPaidFrom] = useState('1020');
@@ -173,7 +176,7 @@ export default function CreatePurchasePayment({
     if (unallocatedAmount < 0) { setErrorMsg('Total allocated + write-off cannot exceed Amount Paid.'); return; }
     setErrorMsg('');
     setSaving(true);
-    const suppObj = SUPPLIERS.find((s) => s.value === supplier);
+    const suppObj = supplierOptions.find((s) => s.value === supplier);
     const payload = {
       supplierCode: supplier, supplierName: suppObj?.label || supplier,
       postingDate, modeOfPayment, currency, paidFrom, paidTo,
@@ -239,7 +242,18 @@ export default function CreatePurchasePayment({
       {errorMsg && <div className="erp-form-banner-error" role="alert"><AlertCircle size={16} /><span>{errorMsg}</span></div>}
 
       <FormSection title="Payment Details" columns={3}>
-        <LabelDropdown label="Supplier Name" required options={SUPPLIERS} value={supplier} onChange={(val, opt) => { setSupplier(val); setErrorMsg(''); if (opt) { setCurrency(opt.currency || 'INR'); setPaidTo(opt.currency === 'USD' ? '2020' : '2010'); } }} placeholder="Select supplier..." />
+        <LabelDropdown
+          label="Supplier Name"
+          required
+          options={supplierOptions}
+          loading={suppliersLoading}
+          value={supplier}
+          onChange={(val, opt) => { setSupplier(val); setErrorMsg(''); if (opt) { setCurrency(opt.currency || 'INR'); setPaidTo(opt.currency === 'USD' ? '2020' : '2010'); } }}
+          placeholder="Select supplier..."
+          emptyMessage="No suppliers yet. Click + to add one."
+          createNewLabel="New Supplier"
+          onCreateNew={(query) => setQuickSupplierQuery(query)}
+        />
         <ReadOnlyCell label="Payment No" value={displayDocNo} emphasis="strong" />
         <ReadOnlyCell label="Payment Type" value="Pay" emphasis="accent" />
 
@@ -287,12 +301,22 @@ export default function CreatePurchasePayment({
         </FormSection>
       </div>
 
-      <div className="erp-form-footer-bar">
-        <span style={{ fontSize: '0.8rem', color: 'var(--erp-text-muted)' }}>
-          Connected to MySQL (<code>purchase_payment</code> &amp; <code>purchase_payment_details</code>) via <code>components/purchase.js</code>.
-        </span>
+      <div className="erp-form-footer-bar" style={{ justifyContent: 'flex-end' }}>
         <div className="erp-form-header-actions">{actionButtons}</div>
       </div>
+
+      {quickSupplierQuery !== null && (
+        <CreateSupplier
+          quickMode
+          initialName={quickSupplierQuery}
+          onCancel={() => setQuickSupplierQuery(null)}
+          onSave={(created) => {
+            const opt = upsertSupplier(created);
+            if (opt) { setSupplier(opt.value); setCurrency(opt.currency || 'INR'); setPaidTo(opt.currency === 'USD' ? '2020' : '2010'); }
+            setQuickSupplierQuery(null);
+          }}
+        />
+      )}
     </div>
   );
 }

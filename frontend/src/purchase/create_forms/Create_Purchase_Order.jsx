@@ -14,8 +14,6 @@ import {
   TotalsSummary,
 } from '../../components/commonItems.tsx';
 import {
-  SUPPLIERS,
-  ITEMS,
   WAREHOUSES,
   CURRENCIES,
   PURCHASE_ORDER_TYPES,
@@ -30,6 +28,10 @@ import {
   computeLineAmounts,
   computeDocumentTotals,
 } from '../purchaseMockData.js';
+import { useInventoryItems } from '../../inventory/useInventoryItems.js';
+import CreateItems from '../../inventory/create_forms/Create_Items.jsx';
+import { useSuppliers } from '../../supplier/useSuppliers.js';
+import CreateSupplier from '../../supplier/create_forms/Create_Supplier.jsx';
 import {
   createPurchaseOrder,
   updatePurchaseOrder,
@@ -70,6 +72,10 @@ export default function CreatePurchaseOrder({
   const [rows, setRows] = useState(() => [
     makeEmptyItemRow('WH-MAIN', addDaysISO(getTodayISO(), 7)),
   ]);
+  const { itemOptions, loading: itemsLoading, upsertItem } = useInventoryItems('cost');
+  const { supplierOptions, loading: suppliersLoading, upsertSupplier } = useSuppliers();
+  const [quickItemState, setQuickItemState] = useState(null);
+  const [quickSupplierQuery, setQuickSupplierQuery] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [loadingDoc, setLoadingDoc] = useState(Boolean(editDocNo));
@@ -149,7 +155,7 @@ export default function CreatePurchaseOrder({
       prev.map((row, i) => {
         if (i !== idx) return row;
         if (field === 'itemCode') {
-          const item = ITEMS.find((it) => it.value === value);
+          const item = itemOptions.find((it) => it.value === value);
           if (!item) return { ...row, itemCode: value || '' };
           return {
             ...row,
@@ -188,7 +194,7 @@ export default function CreatePurchaseOrder({
     }
     setErrorMsg('');
     setSaving(true);
-    const suppObj = SUPPLIERS.find((s) => s.value === supplier);
+    const suppObj = supplierOptions.find((s) => s.value === supplier);
     const payload = {
       supplierCode: supplier,
       supplierName: suppObj?.label || supplier,
@@ -227,9 +233,19 @@ export default function CreatePurchaseOrder({
 
   const columns = [
     {
-      key: 'itemCode', label: 'Item Code', required: true, minWidth: '210px',
+      key: 'itemCode', label: 'Item Code', required: true, minWidth: '240px',
       render: (row, idx) => (
-        <SearchableDropdown size="sm" options={ITEMS} value={row.itemCode || null} onChange={(val) => handleRowChange(idx, 'itemCode', val)} placeholder="Select item..." />
+        <SearchableDropdown
+          size="sm"
+          options={itemOptions}
+          loading={itemsLoading}
+          value={row.itemCode || null}
+          onChange={(val) => handleRowChange(idx, 'itemCode', val)}
+          placeholder="Select item..."
+          emptyMessage="No items yet. Click + to add one."
+          createNewLabel="New Item"
+          onCreateNew={(query) => setQuickItemState({ rowIdx: idx, initialName: query })}
+        />
       ),
     },
     {
@@ -348,7 +364,19 @@ export default function CreatePurchaseOrder({
       )}
 
       <FormSection title="Order Details" columns={3}>
-        <LabelDropdown label="Supplier Name" required options={SUPPLIERS} value={supplier} onChange={handleSupplierChange} placeholder="Select supplier..." searchPlaceholder="Search supplier name or GSTIN..." />
+        <LabelDropdown
+          label="Supplier Name"
+          required
+          options={supplierOptions}
+          loading={suppliersLoading}
+          value={supplier}
+          onChange={handleSupplierChange}
+          placeholder="Select supplier..."
+          searchPlaceholder="Search supplier name or GSTIN..."
+          emptyMessage="No suppliers yet. Click + to add one."
+          createNewLabel="New Supplier"
+          onCreateNew={(query) => setQuickSupplierQuery(query)}
+        />
         <ReadOnlyCell label="Order No" value={displayDocNo} emphasis="strong" />
         <LabelDropdown label="Order Type" required options={PURCHASE_ORDER_TYPES} value={orderType} clearable={false} onChange={(val) => setOrderType(val || 'Purchase')} />
 
@@ -402,12 +430,45 @@ export default function CreatePurchaseOrder({
         </FormSection>
       </div>
 
-      <div className="erp-form-footer-bar">
-        <span style={{ fontSize: '0.8rem', color: 'var(--erp-text-muted)' }}>
-          Connected to MySQL (<code>purchase_order</code> &amp; <code>purchase_order_details</code>) via <code>components/purchase.js</code>.
-        </span>
+      <div className="erp-form-footer-bar" style={{ justifyContent: 'flex-end' }}>
         <div className="erp-form-header-actions">{actionButtons}</div>
       </div>
+
+      {quickItemState && (
+        <CreateItems
+          quickMode
+          initialName={quickItemState.initialName}
+          defaultWarehouseOverride={warehouse}
+          onCancel={() => setQuickItemState(null)}
+          onSave={(created) => {
+            const opt = upsertItem(created);
+            if (opt) {
+              const targetIdx = quickItemState.rowIdx;
+              setRows((prev) =>
+                prev.map((r, i) =>
+                  i === targetIdx
+                    ? { ...r, itemCode: opt.value, description: opt.description, uom: opt.uom, rate: opt.rate, taxRate: opt.taxRate, warehouse: r.warehouse || opt.warehouse || warehouse }
+                    : r
+                )
+              );
+            }
+            setQuickItemState(null);
+          }}
+        />
+      )}
+
+      {quickSupplierQuery !== null && (
+        <CreateSupplier
+          quickMode
+          initialName={quickSupplierQuery}
+          onCancel={() => setQuickSupplierQuery(null)}
+          onSave={(created) => {
+            const opt = upsertSupplier(created);
+            if (opt) handleSupplierChange(opt.value, opt);
+            setQuickSupplierQuery(null);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -15,8 +15,6 @@ import {
   TotalsSummary,
 } from '../../components/commonItems.tsx';
 import {
-  SUPPLIERS,
-  ITEMS,
   WAREHOUSES,
   CURRENCIES,
   PAYMENT_TERMS,
@@ -32,6 +30,10 @@ import {
   computeLineAmounts,
   computeDocumentTotals,
 } from '../purchaseMockData.js';
+import { useInventoryItems } from '../../inventory/useInventoryItems.js';
+import CreateItems from '../../inventory/create_forms/Create_Items.jsx';
+import { useSuppliers } from '../../supplier/useSuppliers.js';
+import CreateSupplier from '../../supplier/create_forms/Create_Supplier.jsx';
 import {
   createPurchaseInvoice,
   updatePurchaseInvoice,
@@ -75,6 +77,10 @@ export default function CreatePurchaseInvoice({
   const [additionalDiscountAmt, setAdditionalDiscountAmt] = useState('');
 
   const [rows, setRows] = useState(() => [{ ...makeEmptyItemRow('WH-MAIN'), expenseAccount: '5010' }]);
+  const { itemOptions, loading: itemsLoading, upsertItem } = useInventoryItems('cost');
+  const { supplierOptions, loading: suppliersLoading, upsertSupplier } = useSuppliers();
+  const [quickItemState, setQuickItemState] = useState(null);
+  const [quickSupplierQuery, setQuickSupplierQuery] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [loadingDoc, setLoadingDoc] = useState(Boolean(editDocNo || prefillSource?.sourceDocNo));
@@ -229,9 +235,9 @@ export default function CreatePurchaseInvoice({
       prev.map((row, i) => {
         if (i !== idx) return row;
         if (field === 'itemCode') {
-          const item = ITEMS.find((it) => it.value === value);
+          const item = itemOptions.find((it) => it.value === value);
           if (!item) return { ...row, itemCode: value || '' };
-          return { ...row, itemCode: item.value, description: item.description, uom: item.uom, rate: item.rate, taxRate: item.taxRate, warehouse: row.warehouse || item.warehouse || warehouse, expenseAccount: row.expenseAccount || '5010' };
+          return { ...row, itemCode: item.value, description: item.description, uom: item.uom, rate: item.rate, taxRate: item.taxRate, warehouse: row.warehouse || item.warehouse || warehouse, expenseAccount: row.expenseAccount || item.expenseAccount || '5010' };
         }
         return { ...row, [field]: value };
       })
@@ -249,7 +255,7 @@ export default function CreatePurchaseInvoice({
     if (validRows.length === 0) { setErrorMsg('Add at least one item with quantity greater than 0.'); return; }
     setErrorMsg('');
     setSaving(true);
-    const suppObj = SUPPLIERS.find((s) => s.value === supplier);
+    const suppObj = supplierOptions.find((s) => s.value === supplier);
     const payload = {
       supplierCode: supplier, supplierName: suppObj?.label || supplier,
       referenceOrder, referenceReceipt, postingDate, paymentTerms, dueDate,
@@ -268,7 +274,22 @@ export default function CreatePurchaseInvoice({
   };
 
   const columns = [
-    { key: 'itemCode', label: 'Item Code', required: true, minWidth: '200px', render: (row, idx) => <SearchableDropdown size="sm" options={ITEMS} value={row.itemCode || null} onChange={(val) => handleRowChange(idx, 'itemCode', val)} placeholder="Select item..." /> },
+    {
+      key: 'itemCode', label: 'Item Code', required: true, minWidth: '230px',
+      render: (row, idx) => (
+        <SearchableDropdown
+          size="sm"
+          options={itemOptions}
+          loading={itemsLoading}
+          value={row.itemCode || null}
+          onChange={(val) => handleRowChange(idx, 'itemCode', val)}
+          placeholder="Select item..."
+          emptyMessage="No items yet. Click + to add one."
+          createNewLabel="New Item"
+          onCreateNew={(query) => setQuickItemState({ rowIdx: idx, initialName: query })}
+        />
+      ),
+    },
     { key: 'description', label: 'Description', minWidth: '155px', render: (row, idx) => <TextBox size="sm" value={row.description} onChange={(e) => handleRowChange(idx, 'description', e.target.value)} /> },
     ...(referenceReceipt ? [{ key: 'pendingInvoiceQty', label: 'Remaining', width: '84px', align: 'right', render: (row) => <ReadOnlyCell bare size="sm" align="right" value={row.pendingInvoiceQty ?? '—'} /> }] : []),
     { key: 'qty', label: 'Qty', required: true, width: '78px', align: 'right', render: (row, idx) => <TextBox size="sm" type="number" min="0" align="right" value={row.qty} onChange={(e) => handleRowChange(idx, 'qty', e.target.value)} /> },
@@ -321,7 +342,18 @@ export default function CreatePurchaseInvoice({
       {errorMsg && <div className="erp-form-banner-error" role="alert"><AlertCircle size={16} /><span>{errorMsg}</span></div>}
 
       <FormSection title="Invoice Details" columns={3}>
-        <LabelDropdown label="Supplier Name" required options={SUPPLIERS} value={supplier} onChange={handleSupplierChange} placeholder="Select supplier..." />
+        <LabelDropdown
+          label="Supplier Name"
+          required
+          options={supplierOptions}
+          loading={suppliersLoading}
+          value={supplier}
+          onChange={handleSupplierChange}
+          placeholder="Select supplier..."
+          emptyMessage="No suppliers yet. Click + to add one."
+          createNewLabel="New Supplier"
+          onCreateNew={(query) => setQuickSupplierQuery(query)}
+        />
         <ReadOnlyCell label="Invoice No" value={displayDocNo} emphasis="strong" />
         {referenceReceipt && <ReadOnlyCell label="Reference Receipt" value={referenceReceipt} emphasis="strong" />}
         <LabelDropdown label="Reference Purchase Order" options={supplierOrders} value={referenceOrder} onChange={setReferenceOrder} placeholder="Optional: Linked order..." />
@@ -378,12 +410,45 @@ export default function CreatePurchaseInvoice({
         </FormSection>
       </div>
 
-      <div className="erp-form-footer-bar">
-        <span style={{ fontSize: '0.8rem', color: 'var(--erp-text-muted)' }}>
-          Connected to MySQL (<code>purchase_invoice</code> &amp; <code>purchase_invoice_details</code>) via <code>components/purchase.js</code>.
-        </span>
+      <div className="erp-form-footer-bar" style={{ justifyContent: 'flex-end' }}>
         <div className="erp-form-header-actions">{actionButtons}</div>
       </div>
+
+      {quickItemState && (
+        <CreateItems
+          quickMode
+          initialName={quickItemState.initialName}
+          defaultWarehouseOverride={warehouse}
+          onCancel={() => setQuickItemState(null)}
+          onSave={(created) => {
+            const opt = upsertItem(created);
+            if (opt) {
+              const targetIdx = quickItemState.rowIdx;
+              setRows((prev) =>
+                prev.map((r, i) =>
+                  i === targetIdx
+                    ? { ...r, itemCode: opt.value, description: opt.description, uom: opt.uom, rate: opt.rate, taxRate: opt.taxRate, warehouse: r.warehouse || opt.warehouse || warehouse, expenseAccount: opt.expenseAccount || '5010' }
+                    : r
+                )
+              );
+            }
+            setQuickItemState(null);
+          }}
+        />
+      )}
+
+      {quickSupplierQuery !== null && (
+        <CreateSupplier
+          quickMode
+          initialName={quickSupplierQuery}
+          onCancel={() => setQuickSupplierQuery(null)}
+          onSave={(created) => {
+            const opt = upsertSupplier(created);
+            if (opt) handleSupplierChange(opt.value, opt);
+            setQuickSupplierQuery(null);
+          }}
+        />
+      )}
     </div>
   );
 }

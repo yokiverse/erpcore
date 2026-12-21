@@ -472,6 +472,8 @@ export interface SearchableDropdownProps {
   loading?: boolean;
   error?: boolean;
   emptyMessage?: string;
+  onCreateNew?: (query: string) => void;
+  createNewLabel?: string;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -494,6 +496,8 @@ export const SearchableDropdown: React.FC<SearchableDropdownProps> = ({
   loading = false,
   error = false,
   emptyMessage = 'No options found',
+  onCreateNew,
+  createNewLabel = 'Add New',
   className = '',
   style = {},
 }) => {
@@ -708,47 +712,66 @@ export const SearchableDropdown: React.FC<SearchableDropdownProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`erp-dropdown-wrapper ${className}`.trim()}
+      className={`erp-dropdown-wrapper ${onCreateNew ? 'erp-dropdown-with-add' : ''} ${className}`.trim()}
       style={containerStyle}
       onKeyDown={handleKeyDown}
     >
-      <button
-        ref={triggerRef}
-        id={id}
-        type="button"
-        disabled={disabled}
-        onClick={handleOpenToggle}
-        className={`erp-dropdown-trigger ${triggerSizeClass} ${isOpen ? 'erp-dropdown-open' : ''} ${error ? 'erp-textbox-error' : ''}`.trim()}
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-      >
-        <div className="erp-dropdown-value-container">
-          {selectedOption ? (
-            <span>{selectedOption.label}</span>
-          ) : (
-            <span className="erp-dropdown-placeholder">{resolvedTriggerPlaceholder}</span>
-          )}
-        </div>
+      <div className="erp-dropdown-control-row">
+        <button
+          ref={triggerRef}
+          id={id}
+          type="button"
+          disabled={disabled}
+          onClick={handleOpenToggle}
+          className={`erp-dropdown-trigger ${triggerSizeClass} ${isOpen ? 'erp-dropdown-open' : ''} ${error ? 'erp-textbox-error' : ''}`.trim()}
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+        >
+          <div className="erp-dropdown-value-container">
+            {selectedOption ? (
+              <span>{selectedOption.label}</span>
+            ) : (
+              <span className="erp-dropdown-placeholder">{resolvedTriggerPlaceholder}</span>
+            )}
+          </div>
 
-        <div className="erp-dropdown-actions">
-          {clearable && selectedOption && !disabled && (
-            <span
-              role="button"
-              tabIndex={0}
-              className="erp-textbox-clear-btn"
-              onClick={handleClear}
-              onKeyDown={(e) => e.key === 'Enter' && handleClear(e)}
-              title="Clear selection"
-            >
-              <X size={14} />
-            </span>
-          )}
-          <ChevronDown
-            size={16}
-            className={`erp-dropdown-chevron ${isOpen ? 'erp-dropdown-chevron-rotated' : ''}`}
-          />
-        </div>
-      </button>
+          <div className="erp-dropdown-actions">
+            {clearable && selectedOption && !disabled && (
+              <span
+                role="button"
+                tabIndex={0}
+                className="erp-textbox-clear-btn"
+                onClick={handleClear}
+                onKeyDown={(e) => e.key === 'Enter' && handleClear(e)}
+                title="Clear selection"
+              >
+                <X size={14} />
+              </span>
+            )}
+            <ChevronDown
+              size={16}
+              className={`erp-dropdown-chevron ${isOpen ? 'erp-dropdown-chevron-rotated' : ''}`}
+            />
+          </div>
+        </button>
+
+        {onCreateNew && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsOpen(false);
+              onCreateNew(searchQuery.trim());
+            }}
+            className={`erp-dropdown-add-btn ${resolveSizeClass('erp-dropdown-add-btn', size)}`}
+            title={createNewLabel}
+            aria-label={createNewLabel}
+          >
+            <Plus size={14} strokeWidth={2.2} />
+          </button>
+        )}
+      </div>
 
       {isOpen &&
         typeof document !== 'undefined' &&
@@ -812,6 +835,30 @@ export const SearchableDropdown: React.FC<SearchableDropdownProps> = ({
                 })
               )}
             </ul>
+
+            {onCreateNew && (
+              <div className="erp-dropdown-footer-action">
+                <button
+                  type="button"
+                  className="erp-dropdown-create-btn"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const query = searchQuery.trim();
+                    setIsOpen(false);
+                    setSearchQuery('');
+                    onCreateNew(query);
+                  }}
+                >
+                  <Plus size={14} strokeWidth={2.2} />
+                  <span>
+                    {searchQuery.trim()
+                      ? `${createNewLabel}: "${searchQuery.trim()}"`
+                      : createNewLabel}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>,
           document.body
         )}

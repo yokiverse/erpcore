@@ -14,8 +14,6 @@ import {
   TotalsSummary,
 } from '../../components/commonItems.tsx';
 import {
-  SUPPLIERS,
-  ITEMS,
   WAREHOUSES,
   CURRENCIES,
   UOM_OPTIONS,
@@ -28,6 +26,10 @@ import {
   computeLineAmounts,
   computeDocumentTotals,
 } from '../purchaseMockData.js';
+import { useInventoryItems } from '../../inventory/useInventoryItems.js';
+import CreateItems from '../../inventory/create_forms/Create_Items.jsx';
+import { useSuppliers } from '../../supplier/useSuppliers.js';
+import CreateSupplier from '../../supplier/create_forms/Create_Supplier.jsx';
 import {
   createPurchaseReceipt,
   updatePurchaseReceipt,
@@ -62,6 +64,10 @@ export default function CreatePurchaseReceipt({
   const [remarks, setRemarks] = useState('');
 
   const [rows, setRows] = useState(() => [makeEmptyItemRow('WH-MAIN')]);
+  const { itemOptions, loading: itemsLoading, upsertItem } = useInventoryItems('cost');
+  const { supplierOptions, loading: suppliersLoading, upsertSupplier } = useSuppliers();
+  const [quickItemState, setQuickItemState] = useState(null);
+  const [quickSupplierQuery, setQuickSupplierQuery] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [loadingDoc, setLoadingDoc] = useState(Boolean(editDocNo || prefillSource?.sourceDocNo));
@@ -196,7 +202,7 @@ export default function CreatePurchaseReceipt({
       prev.map((row, i) => {
         if (i !== idx) return row;
         if (field === 'itemCode') {
-          const item = ITEMS.find((it) => it.value === value);
+          const item = itemOptions.find((it) => it.value === value);
           if (!item) return { ...row, itemCode: value || '' };
           return { ...row, itemCode: item.value, description: item.description, uom: item.uom, rate: item.rate, taxRate: item.taxRate, warehouse: row.warehouse || item.warehouse || warehouse };
         }
@@ -213,7 +219,7 @@ export default function CreatePurchaseReceipt({
     if (validRows.length === 0) { setErrorMsg('Add at least one received item with quantity greater than 0.'); return; }
     setErrorMsg('');
     setSaving(true);
-    const suppObj = SUPPLIERS.find((s) => s.value === supplier);
+    const suppObj = supplierOptions.find((s) => s.value === supplier);
     const payload = {
       supplierCode: supplier, supplierName: suppObj?.label || supplier,
       againstOrder, postingDate, postingTime, warehouse, supplierRefNo,
@@ -232,8 +238,20 @@ export default function CreatePurchaseReceipt({
 
   const columns = [
     {
-      key: 'itemCode', label: 'Item Code', required: true, minWidth: '210px',
-      render: (row, idx) => <SearchableDropdown size="sm" options={ITEMS} value={row.itemCode || null} onChange={(val) => handleRowChange(idx, 'itemCode', val)} placeholder="Select item..." />,
+      key: 'itemCode', label: 'Item Code', required: true, minWidth: '240px',
+      render: (row, idx) => (
+        <SearchableDropdown
+          size="sm"
+          options={itemOptions}
+          loading={itemsLoading}
+          value={row.itemCode || null}
+          onChange={(val) => handleRowChange(idx, 'itemCode', val)}
+          placeholder="Select item..."
+          emptyMessage="No items yet. Click + to add one."
+          createNewLabel="New Item"
+          onCreateNew={(query) => setQuickItemState({ rowIdx: idx, initialName: query })}
+        />
+      ),
     },
     {
       key: 'description', label: 'Description', minWidth: '165px',
@@ -316,7 +334,18 @@ export default function CreatePurchaseReceipt({
       )}
 
       <FormSection title="Receipt Details" columns={3}>
-        <LabelDropdown label="Supplier Name" required options={SUPPLIERS} value={supplier} onChange={handleSupplierChange} placeholder="Select supplier..." />
+        <LabelDropdown
+          label="Supplier Name"
+          required
+          options={supplierOptions}
+          loading={suppliersLoading}
+          value={supplier}
+          onChange={handleSupplierChange}
+          placeholder="Select supplier..."
+          emptyMessage="No suppliers yet. Click + to add one."
+          createNewLabel="New Supplier"
+          onCreateNew={(query) => setQuickSupplierQuery(query)}
+        />
         <ReadOnlyCell label="Receipt No" value={displayDocNo} emphasis="strong" />
         <LabelDropdown label="Against Purchase Order" options={supplierOrders} value={againstOrder} onChange={(val) => setAgainstOrder(val)} placeholder="Optional: Linked order..." />
 
@@ -368,12 +397,45 @@ export default function CreatePurchaseReceipt({
         </FormSection>
       </div>
 
-      <div className="erp-form-footer-bar">
-        <span style={{ fontSize: '0.8rem', color: 'var(--erp-text-muted)' }}>
-          Connected to MySQL (<code>purchase_receipt</code> &amp; <code>purchase_receipt_details</code>) via <code>components/purchase.js</code>.
-        </span>
+      <div className="erp-form-footer-bar" style={{ justifyContent: 'flex-end' }}>
         <div className="erp-form-header-actions">{actionButtons}</div>
       </div>
+
+      {quickItemState && (
+        <CreateItems
+          quickMode
+          initialName={quickItemState.initialName}
+          defaultWarehouseOverride={warehouse}
+          onCancel={() => setQuickItemState(null)}
+          onSave={(created) => {
+            const opt = upsertItem(created);
+            if (opt) {
+              const targetIdx = quickItemState.rowIdx;
+              setRows((prev) =>
+                prev.map((r, i) =>
+                  i === targetIdx
+                    ? { ...r, itemCode: opt.value, description: opt.description, uom: opt.uom, rate: opt.rate, taxRate: opt.taxRate, warehouse: r.warehouse || opt.warehouse || warehouse }
+                    : r
+                )
+              );
+            }
+            setQuickItemState(null);
+          }}
+        />
+      )}
+
+      {quickSupplierQuery !== null && (
+        <CreateSupplier
+          quickMode
+          initialName={quickSupplierQuery}
+          onCancel={() => setQuickSupplierQuery(null)}
+          onSave={(created) => {
+            const opt = upsertSupplier(created);
+            if (opt) handleSupplierChange(opt.value, opt);
+            setQuickSupplierQuery(null);
+          }}
+        />
+      )}
     </div>
   );
 }

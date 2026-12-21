@@ -21,11 +21,12 @@ Contains:
 
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from django.db import connection, transaction
+from tenant_db import connection, get_current_tenant_db, tenant_atomic
 from rest_framework import status as http_status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 import revision_engine
+import stock_moves
 
 
 # ============================================================================
@@ -311,7 +312,7 @@ _TWO_DP = Decimal("0.01")
 _FOUR_DP = Decimal("0.0001")
 _ONE = Decimal("1")
 _HUNDRED = Decimal("100")
-_TABLES_INITIALIZED = False
+_TABLES_INITIALIZED_DBS = set()
 
 
 # ============================================================================
@@ -332,8 +333,8 @@ def _ensure_column(cursor, table_name: str, col_name: str, col_def: str) -> None
 
 def ensure_purchase_tables(force: bool = False) -> None:
     """Create all 10 Purchase MySQL InnoDB tables and ensure revision/progress columns idempotently."""
-    global _TABLES_INITIALIZED
-    if _TABLES_INITIALIZED and not force:
+    db_key = get_current_tenant_db()
+    if db_key in _TABLES_INITIALIZED_DBS and not force:
         return
     with connection.cursor() as cursor:
         for ddl in _PURCHASE_TABLE_DDL:
@@ -347,7 +348,7 @@ def ensure_purchase_tables(force: bool = False) -> None:
         _ensure_column(cursor, "purchase_invoice_details", "purchase_receipt_detail_id", "BIGINT NULL")
         _ensure_column(cursor, "purchase_invoice_details", "qty_returned", "DECIMAL(18, 4) NOT NULL DEFAULT 0.0000")
         _ensure_column(cursor, "purchase_return_details", "purchase_invoice_detail_id", "BIGINT NULL")
-    _TABLES_INITIALIZED = True
+    _TABLES_INITIALIZED_DBS.add(db_key)
 
 
 def _to_decimal(value, default: str = "0.00", quant: Decimal = _TWO_DP) -> Decimal:
@@ -753,7 +754,7 @@ def _create_purchase_order(payload: dict, forced_doc_no: str | None = None) -> d
         net_subtotal, tax_total, apply_disc_on, addl_disc_pct, addl_disc_amt, do_round=True
     )
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             doc_no = forced_doc_no or _next_doc_no(cursor, "purchase_order")
             cursor.execute(
@@ -842,7 +843,7 @@ def _create_purchase_receipt(payload: dict, forced_doc_no: str | None = None) ->
 
     grand_total, _ = _calculate_doc_totals(net_subtotal, tax_total, do_round=True)
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             doc_no = forced_doc_no or _next_doc_no(cursor, "purchase_receipt")
             cursor.execute(
@@ -880,12 +881,28 @@ def _create_purchase_receipt(payload: dict, forced_doc_no: str | None = None) ->
                 """,
                 [(parent_id, *line) for line in prepared_lines],
             )
-            if doc_status == "Submitted" and against_order:
-                _apply_receipt_to_purchase_order(
-                    cursor, against_order,
-                    [{"purchase_order_detail_id": l[1], "item_code": l[2], "received_qty": l[5]} for l in prepared_lines],
-                    sign=1,
-                )
+            if doc_status == "Submitted":
+                if against_order:
+                    _apply_receipt_to_purchase_order(
+                        cursor, against_order,
+                        [{"purchase_order_detail_id": l[1], "item_code": l[2], "received_qty": l[5]} for l in prepared_lines],
+                        sign=1,
+                    )
+                post_date = _clean_date(payload.get("posting_date"), default_today=True)
+                post_time = _clean_str(payload.get("posting_time"), "", 16)
+                for l in prepared_lines:
+                    stock_moves.post_stock_move(
+                        cursor,
+                        voucher_type="Purchase Receipt",
+                        voucher_no=doc_no,
+                        posting_date=post_date,
+                        posting_time=post_time,
+                        item_code=l[2],
+                        warehouse=l[9] or target_wh or "WH-MAIN",
+                        qty_change=l[5],
+                        rate=l[7],
+                        remarks=f"Purchase Receipt from {supplier_name}",
+                    )
 
     return {
         "id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name,
@@ -940,7 +957,7 @@ def _create_purchase_invoice(payload: dict, forced_doc_no: str | None = None) ->
         net_subtotal, tax_total, apply_disc_on, addl_disc_pct, addl_disc_amt, do_round=True
     )
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             doc_no = forced_doc_no or _next_doc_no(cursor, "purchase_invoice")
             cursor.execute(
@@ -983,12 +1000,27 @@ def _create_purchase_invoice(payload: dict, forced_doc_no: str | None = None) ->
                 """,
                 [(parent_id, *line) for line in prepared_lines],
             )
-            if doc_status == "Submitted" and reference_receipt_no:
-                _apply_invoice_to_purchase_receipt(
-                    cursor, reference_receipt_no,
-                    [{"purchase_receipt_detail_id": l[1], "item_code": l[2], "qty": l[4]} for l in prepared_lines],
-                    sign=1,
-                )
+            if doc_status == "Submitted":
+                if reference_receipt_no:
+                    _apply_invoice_to_purchase_receipt(
+                        cursor, reference_receipt_no,
+                        [{"purchase_receipt_detail_id": l[1], "item_code": l[2], "qty": l[4]} for l in prepared_lines],
+                        sign=1,
+                    )
+                if update_stock:
+                    post_date = _clean_date(payload.get("posting_date"), default_today=True)
+                    for l in prepared_lines:
+                        stock_moves.post_stock_move(
+                            cursor,
+                            voucher_type="Purchase Invoice",
+                            voucher_no=doc_no,
+                            posting_date=post_date,
+                            item_code=l[2],
+                            warehouse=l[10] or target_wh or "WH-MAIN",
+                            qty_change=l[4],
+                            rate=l[6],
+                            remarks=f"Purchase Invoice (stock update) from {supplier_name}",
+                        )
 
     return {
         "id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name,
@@ -1015,7 +1047,7 @@ def _create_purchase_payment(payload: dict, forced_doc_no: str | None = None) ->
     prepared_lines = []
     total_allocated = Decimal("0.00")
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             for idx, row in enumerate(allocations, start=1):
                 ref_doc_no = _clean_str(row.get("reference_doc_no") or row.get("invoiceNo"), "", 64)
@@ -1143,7 +1175,7 @@ def _create_purchase_return(payload: dict, forced_doc_no: str | None = None) -> 
         raise ValueError("Enter a Return Qty greater than 0 for at least one item.")
     grand_total = (net_subtotal + tax_total).quantize(Decimal("1"), rounding=ROUND_HALF_UP).quantize(_TWO_DP)
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             doc_no = forced_doc_no or _next_doc_no(cursor, "purchase_return")
             cursor.execute(
@@ -1174,12 +1206,28 @@ def _create_purchase_return(payload: dict, forced_doc_no: str | None = None) -> 
                 """,
                 [(parent_id, *line) for line in prepared_lines],
             )
-            if doc_status == "Submitted" and return_against:
-                _apply_return_to_purchase_invoice(
-                    cursor, return_against,
-                    [{"purchase_invoice_detail_id": l[1], "item_code": l[2], "return_qty": l[6]} for l in prepared_lines],
-                    sign=1,
-                )
+            if doc_status == "Submitted":
+                if return_against:
+                    _apply_return_to_purchase_invoice(
+                        cursor, return_against,
+                        [{"purchase_invoice_detail_id": l[1], "item_code": l[2], "return_qty": l[6]} for l in prepared_lines],
+                        sign=1,
+                    )
+                if return_stock:
+                    post_date = _clean_date(payload.get("posting_date"), default_today=True)
+                    ret_wh = _clean_str(payload.get("return_warehouse"), "", 100) or "WH-RETURN"
+                    for l in prepared_lines:
+                        stock_moves.post_stock_move(
+                            cursor,
+                            voucher_type="Purchase Return",
+                            voucher_no=doc_no,
+                            posting_date=post_date,
+                            item_code=l[2],
+                            warehouse=ret_wh,
+                            qty_change=-abs(l[6]),
+                            rate=l[8],
+                            remarks=f"Purchase Return to {supplier_name}",
+                        )
 
     return {
         "id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name,
@@ -1231,7 +1279,7 @@ def _update_purchase_order(doc_no: str, payload: dict) -> dict:
         net_subtotal, tax_total, apply_disc_on, addl_disc_pct, addl_disc_amt, do_round=True
     )
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             parent_id = _lock_draft_parent(cursor, "purchase_order", doc_no)
             cursor.execute(
@@ -1312,7 +1360,7 @@ def _update_purchase_receipt(doc_no: str, payload: dict) -> dict:
         ))
     grand_total, _ = _calculate_doc_totals(net_subtotal, tax_total, do_round=True)
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             parent_id = _lock_draft_parent(cursor, "purchase_receipt", doc_no)
             cursor.execute(
@@ -1347,12 +1395,28 @@ def _update_purchase_receipt(doc_no: str, payload: dict) -> dict:
                 """,
                 [(parent_id, *line) for line in prepared_lines],
             )
-            if doc_status == "Submitted" and against_order:
-                _apply_receipt_to_purchase_order(
-                    cursor, against_order,
-                    [{"purchase_order_detail_id": l[1], "item_code": l[2], "received_qty": l[5]} for l in prepared_lines],
-                    sign=1,
-                )
+            if doc_status == "Submitted":
+                if against_order:
+                    _apply_receipt_to_purchase_order(
+                        cursor, against_order,
+                        [{"purchase_order_detail_id": l[1], "item_code": l[2], "received_qty": l[5]} for l in prepared_lines],
+                        sign=1,
+                    )
+                post_date = _clean_date(payload.get("posting_date"), default_today=True)
+                post_time = _clean_str(payload.get("posting_time"), "", 16)
+                for l in prepared_lines:
+                    stock_moves.post_stock_move(
+                        cursor,
+                        voucher_type="Purchase Receipt",
+                        voucher_no=doc_no,
+                        posting_date=post_date,
+                        posting_time=post_time,
+                        item_code=l[2],
+                        warehouse=l[9] or target_wh or "WH-MAIN",
+                        qty_change=l[5],
+                        rate=l[7],
+                        remarks=f"Purchase Receipt from {supplier_name}",
+                    )
 
     return {"id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name, "grand_total": str(grand_total), "status": doc_status}
 
@@ -1401,7 +1465,7 @@ def _update_purchase_invoice(doc_no: str, payload: dict) -> dict:
         net_subtotal, tax_total, apply_disc_on, addl_disc_pct, addl_disc_amt, do_round=True
     )
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             parent_id = _lock_draft_parent(cursor, "purchase_invoice", doc_no)
             cursor.execute(
@@ -1441,12 +1505,27 @@ def _update_purchase_invoice(doc_no: str, payload: dict) -> dict:
                 """,
                 [(parent_id, *line) for line in prepared_lines],
             )
-            if doc_status == "Submitted" and reference_receipt_no:
-                _apply_invoice_to_purchase_receipt(
-                    cursor, reference_receipt_no,
-                    [{"purchase_receipt_detail_id": l[1], "item_code": l[2], "qty": l[4]} for l in prepared_lines],
-                    sign=1,
-                )
+            if doc_status == "Submitted":
+                if reference_receipt_no:
+                    _apply_invoice_to_purchase_receipt(
+                        cursor, reference_receipt_no,
+                        [{"purchase_receipt_detail_id": l[1], "item_code": l[2], "qty": l[4]} for l in prepared_lines],
+                        sign=1,
+                    )
+                if update_stock:
+                    post_date = _clean_date(payload.get("posting_date"), default_today=True)
+                    for l in prepared_lines:
+                        stock_moves.post_stock_move(
+                            cursor,
+                            voucher_type="Purchase Invoice",
+                            voucher_no=doc_no,
+                            posting_date=post_date,
+                            item_code=l[2],
+                            warehouse=l[10] or target_wh or "WH-MAIN",
+                            qty_change=l[4],
+                            rate=l[6],
+                            remarks=f"Purchase Invoice (stock update) from {supplier_name}",
+                        )
 
     return {"id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name, "grand_total": str(grand_total), "status": doc_status}
 
@@ -1467,7 +1546,7 @@ def _update_purchase_payment(doc_no: str, payload: dict) -> dict:
     prepared_lines = []
     total_allocated = Decimal("0.00")
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             parent_id = _lock_draft_parent(cursor, "purchase_payment", doc_no)
             for idx, row in enumerate(allocations, start=1):
@@ -1574,7 +1653,7 @@ def _update_purchase_return(doc_no: str, payload: dict) -> dict:
         raise ValueError("Enter a Return Qty greater than 0 for at least one item.")
     grand_total = (net_subtotal + tax_total).quantize(Decimal("1"), rounding=ROUND_HALF_UP).quantize(_TWO_DP)
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             parent_id = _lock_draft_parent(cursor, "purchase_return", doc_no)
             cursor.execute(
@@ -1605,12 +1684,28 @@ def _update_purchase_return(doc_no: str, payload: dict) -> dict:
                 """,
                 [(parent_id, *line) for line in prepared_lines],
             )
-            if doc_status == "Submitted" and return_against:
-                _apply_return_to_purchase_invoice(
-                    cursor, return_against,
-                    [{"purchase_invoice_detail_id": l[1], "item_code": l[2], "return_qty": l[6]} for l in prepared_lines],
-                    sign=1,
-                )
+            if doc_status == "Submitted":
+                if return_against:
+                    _apply_return_to_purchase_invoice(
+                        cursor, return_against,
+                        [{"purchase_invoice_detail_id": l[1], "item_code": l[2], "return_qty": l[6]} for l in prepared_lines],
+                        sign=1,
+                    )
+                if return_stock:
+                    post_date = _clean_date(payload.get("posting_date"), default_today=True)
+                    ret_wh = _clean_str(payload.get("return_warehouse"), "", 100) or "WH-RETURN"
+                    for l in prepared_lines:
+                        stock_moves.post_stock_move(
+                            cursor,
+                            voucher_type="Purchase Return",
+                            voucher_no=doc_no,
+                            posting_date=post_date,
+                            item_code=l[2],
+                            warehouse=ret_wh,
+                            qty_change=-abs(l[6]),
+                            rate=l[8],
+                            remarks=f"Purchase Return to {supplier_name}",
+                        )
 
     return {"id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name, "grand_total": str(grand_total), "status": doc_status}
 
@@ -1627,19 +1722,29 @@ def _amend_purchase_order(old_doc_no: str, payload: dict) -> dict:
 def _amend_purchase_receipt(old_doc_no: str, payload: dict) -> dict:
     ensure_purchase_tables()
     reason = _clean_str(payload.get("cancel_reason") or payload.get("reason"), "", 255)
+
+    def _on_cancel(cursor, old_row):
+        _reverse_receipt_from_purchase_order(cursor, old_row)
+        stock_moves.reverse_voucher_stock_moves(cursor, "Purchase Receipt", old_row["doc_no"], reason)
+
     return revision_engine.revise_submitted_record(
         "purchase_receipt", old_doc_no, payload, _create_purchase_receipt,
-        reason=reason, on_cancel_hook=_reverse_receipt_from_purchase_order,
+        reason=reason, on_cancel_hook=_on_cancel,
     )
 
 
 def _amend_purchase_invoice(old_doc_no: str, payload: dict) -> dict:
     ensure_purchase_tables()
     reason = _clean_str(payload.get("cancel_reason") or payload.get("reason"), "", 255)
+
+    def _on_cancel(cursor, old_row):
+        _reverse_invoice_from_purchase_receipt(cursor, old_row)
+        stock_moves.reverse_voucher_stock_moves(cursor, "Purchase Invoice", old_row["doc_no"], reason)
+
     return revision_engine.revise_submitted_record(
         "purchase_invoice", old_doc_no, payload, _create_purchase_invoice,
         reason=reason, pre_cancel_hook=_check_purchase_invoice_can_cancel,
-        on_cancel_hook=_reverse_invoice_from_purchase_receipt,
+        on_cancel_hook=_on_cancel,
     )
 
 
@@ -1655,9 +1760,14 @@ def _amend_purchase_payment(old_doc_no: str, payload: dict) -> dict:
 def _amend_purchase_return(old_doc_no: str, payload: dict) -> dict:
     ensure_purchase_tables()
     reason = _clean_str(payload.get("cancel_reason") or payload.get("reason"), "", 255)
+
+    def _on_cancel(cursor, old_row):
+        _reverse_return_from_purchase_invoice(cursor, old_row)
+        stock_moves.reverse_voucher_stock_moves(cursor, "Purchase Return", old_row["doc_no"], reason)
+
     return revision_engine.revise_submitted_record(
         "purchase_return", old_doc_no, payload, _create_purchase_return,
-        reason=reason, on_cancel_hook=_reverse_return_from_purchase_invoice,
+        reason=reason, on_cancel_hook=_on_cancel,
     )
 
 

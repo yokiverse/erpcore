@@ -15,8 +15,6 @@ import {
   TotalsSummary,
 } from '../../components/commonItems.tsx';
 import {
-  CUSTOMERS,
-  ITEMS,
   WAREHOUSES,
   CURRENCIES,
   PAYMENT_TERMS,
@@ -32,6 +30,10 @@ import {
   computeLineAmounts,
   computeDocumentTotals,
 } from '../salesMockData.js';
+import { useInventoryItems } from '../../inventory/useInventoryItems.js';
+import CreateItems from '../../inventory/create_forms/Create_Items.jsx';
+import { useCustomers } from '../../customer/useCustomers.js';
+import CreateCustomer from '../../customer/create_forms/Create_Customer.jsx';
 import {
   createSalesInvoice,
   updateSalesInvoice,
@@ -74,6 +76,10 @@ export default function CreateSalesInvoice({
   const [additionalDiscountAmt, setAdditionalDiscountAmt] = useState('');
 
   const [rows, setRows] = useState(() => [makeEmptyItemRow('WH-MAIN')]);
+  const { itemOptions, loading: itemsLoading, upsertItem } = useInventoryItems('selling');
+  const { customerOptions, loading: customersLoading, upsertCustomer } = useCustomers();
+  const [quickItemState, setQuickItemState] = useState(null);
+  const [quickCustomerQuery, setQuickCustomerQuery] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [loadingDoc, setLoadingDoc] = useState(Boolean(editDocNo || prefillSource?.sourceDocNo));
@@ -247,7 +253,7 @@ export default function CreateSalesInvoice({
     const order = MOCK_OPEN_ORDERS.find((o) => o.value === val);
     if (!order) return;
     if (!customer) {
-      const cust = CUSTOMERS.find((c) => c.value === order.customer);
+      const cust = customerOptions.find((c) => c.value === order.customer);
       if (cust) handleCustomerChange(cust.value, cust);
     }
     setCurrency(order.currency || 'INR');
@@ -266,7 +272,7 @@ export default function CreateSalesInvoice({
       prev.map((row, i) => {
         if (i !== idx) return row;
         if (field === 'itemCode') {
-          const item = ITEMS.find((it) => it.value === value);
+          const item = itemOptions.find((it) => it.value === value);
           if (!item) return { ...row, itemCode: value || '' };
           return {
             ...row,
@@ -315,7 +321,7 @@ export default function CreateSalesInvoice({
     }
     setErrorMsg('');
     setSaving(true);
-    const customerObj = CUSTOMERS.find((c) => c.value === customer);
+    const customerObj = customerOptions.find((c) => c.value === customer);
     const payload = {
       customerCode: customer,
       customerName: customerObj?.label || customer,
@@ -359,14 +365,18 @@ export default function CreateSalesInvoice({
       key: 'itemCode',
       label: 'Item Code',
       required: true,
-      minWidth: '200px',
+      minWidth: '230px',
       render: (row, idx) => (
         <SearchableDropdown
           size="sm"
-          options={ITEMS}
+          options={itemOptions}
+          loading={itemsLoading}
           value={row.itemCode || null}
           onChange={(val) => handleRowChange(idx, 'itemCode', val)}
           placeholder="Select item..."
+          emptyMessage="No items yet. Click + to add one."
+          createNewLabel="New Item"
+          onCreateNew={(query) => setQuickItemState({ rowIdx: idx, initialName: query })}
         />
       ),
     },
@@ -644,11 +654,15 @@ export default function CreateSalesInvoice({
         <LabelDropdown
           label="Customer Name"
           required
-          options={CUSTOMERS}
+          options={customerOptions}
+          loading={customersLoading}
           value={customer}
           onChange={handleCustomerChange}
           placeholder="Select customer..."
           searchPlaceholder="Search customer name or GSTIN..."
+          emptyMessage="No customers yet. Click + to add one."
+          createNewLabel="New Customer"
+          onCreateNew={(query) => setQuickCustomerQuery(query)}
         />
         <ReadOnlyCell label="Invoice No" value={displayDocNo} emphasis="strong" />
         {referenceDelivery && (
@@ -865,12 +879,45 @@ export default function CreateSalesInvoice({
         </FormSection>
       </div>
 
-      <div className="erp-form-footer-bar">
-        <span style={{ fontSize: '0.8rem', color: 'var(--erp-text-muted)' }}>
-          Connected to MySQL (`sales_invoice` &amp; `sales_invoice_details`) via `components/sales.js`.
-        </span>
+      <div className="erp-form-footer-bar" style={{ justifyContent: 'flex-end' }}>
         <div className="erp-form-header-actions">{actionButtons}</div>
       </div>
+
+      {quickItemState && (
+        <CreateItems
+          quickMode
+          initialName={quickItemState.initialName}
+          defaultWarehouseOverride={warehouse}
+          onCancel={() => setQuickItemState(null)}
+          onSave={(created) => {
+            const opt = upsertItem(created);
+            if (opt) {
+              const targetIdx = quickItemState.rowIdx;
+              setRows((prev) =>
+                prev.map((r, i) =>
+                  i === targetIdx
+                    ? { ...r, itemCode: opt.value, description: opt.description, uom: opt.uom, rate: opt.rate, taxRate: opt.taxRate, warehouse: r.warehouse || opt.warehouse || warehouse, incomeAccount: opt.incomeAccount || '4010' }
+                    : r
+                )
+              );
+            }
+            setQuickItemState(null);
+          }}
+        />
+      )}
+
+      {quickCustomerQuery !== null && (
+        <CreateCustomer
+          quickMode
+          initialName={quickCustomerQuery}
+          onCancel={() => setQuickCustomerQuery(null)}
+          onSave={(created) => {
+            const opt = upsertCustomer(created);
+            if (opt) handleCustomerChange(opt.value, opt);
+            setQuickCustomerQuery(null);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,9 +1,12 @@
 import Sales from './main/sales.jsx';
 import Purchase from './main/purchase.jsx';
+import Inventory from './main/inventory.jsx';
+import Customer from './main/customer.jsx';
+import Supplier from './main/supplier.jsx';
+import UsersPage from './main/users.jsx';
 
 /**
- * Central frontend route registry.
- * Add new module routes here (e.g. '/inventory', '/accounting').
+ * Central protected workspace route registry.
  */
 export const routes = [
   {
@@ -15,6 +18,26 @@ export const routes = [
     path: '/purchase',
     name: 'Purchase',
     component: Purchase,
+  },
+  {
+    path: '/inventory',
+    name: 'Inventory',
+    component: Inventory,
+  },
+  {
+    path: '/customer',
+    name: 'Customer',
+    component: Customer,
+  },
+  {
+    path: '/supplier',
+    name: 'Supplier',
+    component: Supplier,
+  },
+  {
+    path: '/users',
+    name: 'Users',
+    component: UsersPage,
   },
 ];
 

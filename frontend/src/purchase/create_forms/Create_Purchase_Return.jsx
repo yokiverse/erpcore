@@ -15,7 +15,6 @@ import {
   TotalsSummary,
 } from '../../components/commonItems.tsx';
 import {
-  SUPPLIERS,
   WAREHOUSES,
   CURRENCIES,
   RETURN_REASONS,
@@ -33,6 +32,8 @@ import {
   fetchPurchaseReturnDetail,
   fetchPurchaseInvoiceDetail,
 } from '../../components/purchase.js';
+import { useSuppliers } from '../../supplier/useSuppliers.js';
+import CreateSupplier from '../../supplier/create_forms/Create_Supplier.jsx';
 
 export default function CreatePurchaseReturn({
   onCancel,
@@ -45,6 +46,8 @@ export default function CreatePurchaseReturn({
   const displayDocNo = editDocNo || docNumber;
 
   const [supplier, setSupplier] = useState(null);
+  const { supplierOptions, loading: suppliersLoading, upsertSupplier } = useSuppliers();
+  const [quickSupplierQuery, setQuickSupplierQuery] = useState(null);
   const [returnAgainst, setReturnAgainst] = useState(null);
   const [postingDate, setPostingDate] = useState(getTodayISO());
   const [returnStock, setReturnStock] = useState(true);
@@ -161,7 +164,7 @@ export default function CreatePurchaseReturn({
     if (validRows.length === 0) { setErrorMsg('Enter a Return Qty greater than 0 for at least one item.'); return; }
     setErrorMsg('');
     setSaving(true);
-    const suppObj = SUPPLIERS.find((s) => s.value === supplier);
+    const suppObj = supplierOptions.find((s) => s.value === supplier);
     const payload = {
       supplierCode: supplier, supplierName: suppObj?.label || supplier,
       returnAgainst, postingDate, returnReason, currency,
@@ -229,7 +232,18 @@ export default function CreatePurchaseReturn({
       {errorMsg && <div className="erp-form-banner-error" role="alert"><AlertCircle size={16} /><span>{errorMsg}</span></div>}
 
       <FormSection title="Return Details" columns={3}>
-        <LabelDropdown label="Supplier Name" required options={SUPPLIERS} value={supplier} onChange={(val, opt) => { setSupplier(val); setReturnAgainst(null); setRows([]); if (opt) setCurrency(opt.currency || 'INR'); }} placeholder="Select supplier..." />
+        <LabelDropdown
+          label="Supplier Name"
+          required
+          options={supplierOptions}
+          loading={suppliersLoading}
+          value={supplier}
+          onChange={(val, opt) => { setSupplier(val); setReturnAgainst(null); setRows([]); if (opt) setCurrency(opt.currency || 'INR'); }}
+          placeholder="Select supplier..."
+          emptyMessage="No suppliers yet. Click + to add one."
+          createNewLabel="New Supplier"
+          onCreateNew={(query) => setQuickSupplierQuery(query)}
+        />
         <ReadOnlyCell label="Debit Note No" value={displayDocNo} emphasis="strong" />
         <LabelDropdown label="Return Against (Bill)" required options={supplierInvoices} value={returnAgainst} onChange={setReturnAgainst} placeholder="Open via Make Purchase Return..." />
 
@@ -273,12 +287,22 @@ export default function CreatePurchaseReturn({
         </FormSection>
       </div>
 
-      <div className="erp-form-footer-bar">
-        <span style={{ fontSize: '0.8rem', color: 'var(--erp-text-muted)' }}>
-          Connected to MySQL (<code>purchase_return</code> &amp; <code>purchase_return_details</code>) via <code>components/purchase.js</code>.
-        </span>
+      <div className="erp-form-footer-bar" style={{ justifyContent: 'flex-end' }}>
         <div className="erp-form-header-actions">{actionButtons}</div>
       </div>
+
+      {quickSupplierQuery !== null && (
+        <CreateSupplier
+          quickMode
+          initialName={quickSupplierQuery}
+          onCancel={() => setQuickSupplierQuery(null)}
+          onSave={(created) => {
+            const opt = upsertSupplier(created);
+            if (opt) { setSupplier(opt.value); setReturnAgainst(null); setRows([]); setCurrency(opt.currency || 'INR'); }
+            setQuickSupplierQuery(null);
+          }}
+        />
+      )}
     </div>
   );
 }

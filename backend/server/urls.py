@@ -5,6 +5,10 @@ from django.contrib import admin
 from django.urls import path
 import sales
 import purchase
+import inventory
+import customer
+import supplier
+import auth_saas
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -51,4 +55,36 @@ urlpatterns = [
     path('api/purchase/returns/', purchase.purchase_returns_view, name='purchase-returns'),
     path('api/purchase/returns/<path:doc_no>/amend/', purchase.purchase_return_amend_view, name='purchase-return-amend'),
     path('api/purchase/returns/<path:doc_no>/', purchase.purchase_return_detail_view, name='purchase-return-detail'),
+
+    # Inventory & Stock Moves endpoints (inventory.py + stock_moves.py + revision_engine.py)
+    path('api/inventory/items/', inventory.items_view, name='inventory-items'),
+    path('api/inventory/items/<path:item_code>/', inventory.item_detail_view, name='inventory-item-detail'),
+
+    path('api/inventory/adjustments/', inventory.adjustments_view, name='inventory-adjustments'),
+    path('api/inventory/adjustments/<path:doc_no>/amend/', inventory.adjustment_amend_view, name='inventory-adjustment-amend'),
+    path('api/inventory/adjustments/<path:doc_no>/', inventory.adjustment_detail_view, name='inventory-adjustment-detail'),
+
+    path('api/inventory/disposals/', inventory.disposals_view, name='inventory-disposals'),
+    path('api/inventory/disposals/<path:doc_no>/amend/', inventory.disposal_amend_view, name='inventory-disposal-amend'),
+    path('api/inventory/disposals/<path:doc_no>/', inventory.disposal_detail_view, name='inventory-disposal-detail'),
+
+    path('api/inventory/transfers/', inventory.transfers_view, name='inventory-transfers'),
+    path('api/inventory/transfers/<path:doc_no>/amend/', inventory.transfer_amend_view, name='inventory-transfer-amend'),
+    path('api/inventory/transfers/<path:doc_no>/', inventory.transfer_detail_view, name='inventory-transfer-detail'),
+
+    path('api/inventory/stock-moves/', inventory.stock_moves_view, name='inventory-stock-moves'),
+    path('api/inventory/stock-bins/', inventory.stock_bins_view, name='inventory-stock-bins'),
+
+    # Customer & Supplier master endpoints (multi-contact with single primary)
+    path('api/customers/', customer.customers_view, name='customers'),
+    path('api/customers/<path:customer_code>/', customer.customer_detail_view, name='customer-detail'),
+
+    path('api/suppliers/', supplier.suppliers_view, name='suppliers'),
+    path('api/suppliers/<path:supplier_code>/', supplier.supplier_detail_view, name='supplier-detail'),
+    # Central Main-DB Auth & Company Provisioning endpoints
+    path('api/auth/signup/', auth_saas.signup_view, name='auth-signup'),
+    path('api/auth/login/', auth_saas.login_view, name='auth-login'),
+    path('api/auth/logout/', auth_saas.logout_view, name='auth-logout'),
+    path('api/auth/me/', auth_saas.me_view, name='auth-me'),
+    path('api/company/users/', auth_saas.company_users_view, name='company-users'),
 ]

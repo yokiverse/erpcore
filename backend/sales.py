@@ -20,11 +20,12 @@ Contains:
 
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from django.db import connection, transaction
+from tenant_db import connection, get_current_tenant_db, tenant_atomic
 from rest_framework import status as http_status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 import revision_engine
+import stock_moves
 
 
 # ============================================================================
@@ -299,7 +300,7 @@ _SALES_TABLE_DDL = [
 ]
 
 
-_TABLES_INITIALIZED = False
+_TABLES_INITIALIZED_DBS = set()
 
 
 def _ensure_column(cursor, table_name: str, col_name: str, col_def: str) -> None:
@@ -558,8 +559,8 @@ def _reverse_return_from_sales_invoice(cursor, old_row: dict) -> None:
 
 def ensure_sales_tables(force: bool = False) -> None:
     """Create all 10 Sales MySQL InnoDB tables and ensure revision/progress columns idempotently."""
-    global _TABLES_INITIALIZED
-    if _TABLES_INITIALIZED and not force:
+    db_key = get_current_tenant_db()
+    if db_key in _TABLES_INITIALIZED_DBS and not force:
         return
     with connection.cursor() as cursor:
         for ddl in _SALES_TABLE_DDL:
@@ -573,7 +574,7 @@ def ensure_sales_tables(force: bool = False) -> None:
         _ensure_column(cursor, "sales_invoice_details", "sales_delivery_detail_id", "BIGINT NULL")
         _ensure_column(cursor, "sales_invoice_details", "qty_returned", "DECIMAL(18, 4) NOT NULL DEFAULT 0.0000")
         _ensure_column(cursor, "sales_return_details", "sales_invoice_detail_id", "BIGINT NULL")
-    _TABLES_INITIALIZED = True
+    _TABLES_INITIALIZED_DBS.add(db_key)
 
 
 # ============================================================================
@@ -770,7 +771,7 @@ def _create_sales_order(payload: dict, forced_doc_no: str | None = None) -> dict
         net_subtotal, tax_total, apply_disc_on, addl_disc_pct, addl_disc_amt, do_round=True
     )
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             doc_no = forced_doc_no or _next_doc_no(cursor, "sales_order")
             cursor.execute(
@@ -887,7 +888,7 @@ def _create_sales_delivery(payload: dict, forced_doc_no: str | None = None) -> d
 
     grand_total, _ = _calculate_doc_totals(net_subtotal, tax_total, do_round=True)
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             doc_no = forced_doc_no or _next_doc_no(cursor, "sales_delivery")
             cursor.execute(
@@ -930,20 +931,36 @@ def _create_sales_delivery(payload: dict, forced_doc_no: str | None = None) -> d
                 """,
                 [(parent_id, *line) for line in prepared_lines],
             )
-            if doc_status == "Submitted" and against_order:
-                _apply_delivery_to_sales_order(
-                    cursor,
-                    against_order,
-                    [
-                        {
-                            "sales_order_detail_id": line[1],
-                            "item_code": line[2],
-                            "delivered_qty": line[6],
-                        }
-                        for line in prepared_lines
-                    ],
-                    sign=1,
-                )
+            if doc_status == "Submitted":
+                if against_order:
+                    _apply_delivery_to_sales_order(
+                        cursor,
+                        against_order,
+                        [
+                            {
+                                "sales_order_detail_id": line[1],
+                                "item_code": line[2],
+                                "delivered_qty": line[6],
+                            }
+                            for line in prepared_lines
+                        ],
+                        sign=1,
+                    )
+                post_date = _clean_date(payload.get("posting_date"), default_today=True)
+                post_time = _clean_str(payload.get("posting_time"), "", 16)
+                for line in prepared_lines:
+                    stock_moves.post_stock_move(
+                        cursor,
+                        voucher_type="Sales Delivery",
+                        voucher_no=doc_no,
+                        posting_date=post_date,
+                        posting_time=post_time,
+                        item_code=line[2],
+                        warehouse=line[10] or source_wh or "WH-MAIN",
+                        qty_change=-line[6],
+                        rate=line[8],
+                        remarks=f"Sales Delivery to {customer_name}",
+                    )
 
     return {
         "id": parent_id,
@@ -1017,7 +1034,7 @@ def _create_sales_invoice(payload: dict, forced_doc_no: str | None = None) -> di
         net_subtotal, tax_total, apply_disc_on, addl_disc_pct, addl_disc_amt, do_round=True
     )
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             doc_no = forced_doc_no or _next_doc_no(cursor, "sales_invoice")
             cursor.execute(
@@ -1069,20 +1086,35 @@ def _create_sales_invoice(payload: dict, forced_doc_no: str | None = None) -> di
                 """,
                 [(parent_id, *line) for line in prepared_lines],
             )
-            if doc_status == "Submitted" and reference_delivery_no:
-                _apply_invoice_to_sales_delivery(
-                    cursor,
-                    reference_delivery_no,
-                    [
-                        {
-                            "sales_delivery_detail_id": line[1],
-                            "item_code": line[2],
-                            "qty": line[4],
-                        }
-                        for line in prepared_lines
-                    ],
-                    sign=1,
-                )
+            if doc_status == "Submitted":
+                if reference_delivery_no:
+                    _apply_invoice_to_sales_delivery(
+                        cursor,
+                        reference_delivery_no,
+                        [
+                            {
+                                "sales_delivery_detail_id": line[1],
+                                "item_code": line[2],
+                                "qty": line[4],
+                            }
+                            for line in prepared_lines
+                        ],
+                        sign=1,
+                    )
+                if update_stock:
+                    post_date = _clean_date(payload.get("posting_date"), default_today=True)
+                    for line in prepared_lines:
+                        stock_moves.post_stock_move(
+                            cursor,
+                            voucher_type="Sales Invoice",
+                            voucher_no=doc_no,
+                            posting_date=post_date,
+                            item_code=line[2],
+                            warehouse=line[10] or source_wh or "WH-MAIN",
+                            qty_change=-line[4],
+                            rate=line[6],
+                            remarks=f"Sales Invoice (stock update) to {customer_name}",
+                        )
 
     return {
         "id": parent_id,
@@ -1117,7 +1149,7 @@ def _create_sales_payment(payload: dict, forced_doc_no: str | None = None) -> di
     prepared_lines = []
     total_allocated = Decimal("0.00")
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             for idx, row in enumerate(allocations, start=1):
                 ref_doc_no = _clean_str(row.get("reference_doc_no") or row.get("invoiceNo"), "", 64)
@@ -1291,7 +1323,7 @@ def _create_sales_return(payload: dict, forced_doc_no: str | None = None) -> dic
 
     grand_total = (net_subtotal + tax_total).quantize(Decimal("1"), rounding=ROUND_HALF_UP).quantize(_TWO_DP)
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             doc_no = forced_doc_no or _next_doc_no(cursor, "sales_return")
             cursor.execute(
@@ -1326,20 +1358,36 @@ def _create_sales_return(payload: dict, forced_doc_no: str | None = None) -> dic
                 """,
                 [(parent_id, *line) for line in prepared_lines],
             )
-            if doc_status == "Submitted" and return_against:
-                _apply_return_to_sales_invoice(
-                    cursor,
-                    return_against,
-                    [
-                        {
-                            "sales_invoice_detail_id": line[1],
-                            "item_code": line[2],
-                            "return_qty": line[6],
-                        }
-                        for line in prepared_lines
-                    ],
-                    sign=1,
-                )
+            if doc_status == "Submitted":
+                if return_against:
+                    _apply_return_to_sales_invoice(
+                        cursor,
+                        return_against,
+                        [
+                            {
+                                "sales_invoice_detail_id": line[1],
+                                "item_code": line[2],
+                                "return_qty": line[6],
+                            }
+                            for line in prepared_lines
+                        ],
+                        sign=1,
+                    )
+                if restock:
+                    post_date = _clean_date(payload.get("posting_date"), default_today=True)
+                    ret_wh = _clean_str(payload.get("return_warehouse"), "", 100) or "WH-RETURN"
+                    for line in prepared_lines:
+                        stock_moves.post_stock_move(
+                            cursor,
+                            voucher_type="Sales Return",
+                            voucher_no=doc_no,
+                            posting_date=post_date,
+                            item_code=line[2],
+                            warehouse=ret_wh,
+                            qty_change=abs(line[6]),
+                            rate=line[8],
+                            remarks=f"Sales Return restock from {customer_name}",
+                        )
 
     return {
         "id": parent_id,
@@ -1426,7 +1474,7 @@ def _update_sales_order(doc_no: str, payload: dict) -> dict:
         net_subtotal, tax_total, apply_disc_on, addl_disc_pct, addl_disc_amt, do_round=True
     )
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             parent_id = _lock_draft_parent(cursor, "sales_order", doc_no)
             cursor.execute(
@@ -1540,7 +1588,7 @@ def _update_sales_delivery(doc_no: str, payload: dict) -> dict:
 
     grand_total, _ = _calculate_doc_totals(net_subtotal, tax_total, do_round=True)
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             parent_id = _lock_draft_parent(cursor, "sales_delivery", doc_no)
             cursor.execute(
@@ -1582,20 +1630,36 @@ def _update_sales_delivery(doc_no: str, payload: dict) -> dict:
                 """,
                 [(parent_id, *line) for line in prepared_lines],
             )
-            if doc_status == "Submitted" and against_order:
-                _apply_delivery_to_sales_order(
-                    cursor,
-                    against_order,
-                    [
-                        {
-                            "sales_order_detail_id": line[1],
-                            "item_code": line[2],
-                            "delivered_qty": line[6],
-                        }
-                        for line in prepared_lines
-                    ],
-                    sign=1,
-                )
+            if doc_status == "Submitted":
+                if against_order:
+                    _apply_delivery_to_sales_order(
+                        cursor,
+                        against_order,
+                        [
+                            {
+                                "sales_order_detail_id": line[1],
+                                "item_code": line[2],
+                                "delivered_qty": line[6],
+                            }
+                            for line in prepared_lines
+                        ],
+                        sign=1,
+                    )
+                post_date = _clean_date(payload.get("posting_date"), default_today=True)
+                post_time = _clean_str(payload.get("posting_time"), "", 16)
+                for line in prepared_lines:
+                    stock_moves.post_stock_move(
+                        cursor,
+                        voucher_type="Sales Delivery",
+                        voucher_no=doc_no,
+                        posting_date=post_date,
+                        posting_time=post_time,
+                        item_code=line[2],
+                        warehouse=line[10] or source_wh or "WH-MAIN",
+                        qty_change=-line[6],
+                        rate=line[8],
+                        remarks=f"Sales Delivery to {customer_name}",
+                    )
 
     return {
         "id": parent_id,
@@ -1668,7 +1732,7 @@ def _update_sales_invoice(doc_no: str, payload: dict) -> dict:
         net_subtotal, tax_total, apply_disc_on, addl_disc_pct, addl_disc_amt, do_round=True
     )
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             parent_id = _lock_draft_parent(cursor, "sales_invoice", doc_no)
             cursor.execute(
@@ -1720,20 +1784,35 @@ def _update_sales_invoice(doc_no: str, payload: dict) -> dict:
                 """,
                 [(parent_id, *line) for line in prepared_lines],
             )
-            if doc_status == "Submitted" and reference_delivery_no:
-                _apply_invoice_to_sales_delivery(
-                    cursor,
-                    reference_delivery_no,
-                    [
-                        {
-                            "sales_delivery_detail_id": line[1],
-                            "item_code": line[2],
-                            "qty": line[4],
-                        }
-                        for line in prepared_lines
-                    ],
-                    sign=1,
-                )
+            if doc_status == "Submitted":
+                if reference_delivery_no:
+                    _apply_invoice_to_sales_delivery(
+                        cursor,
+                        reference_delivery_no,
+                        [
+                            {
+                                "sales_delivery_detail_id": line[1],
+                                "item_code": line[2],
+                                "qty": line[4],
+                            }
+                            for line in prepared_lines
+                        ],
+                        sign=1,
+                    )
+                if update_stock:
+                    post_date = _clean_date(payload.get("posting_date"), default_today=True)
+                    for line in prepared_lines:
+                        stock_moves.post_stock_move(
+                            cursor,
+                            voucher_type="Sales Invoice",
+                            voucher_no=doc_no,
+                            posting_date=post_date,
+                            item_code=line[2],
+                            warehouse=line[10] or source_wh or "WH-MAIN",
+                            qty_change=-line[4],
+                            rate=line[6],
+                            remarks=f"Sales Invoice (stock update) to {customer_name}",
+                        )
 
     return {
         "id": parent_id,
@@ -1766,7 +1845,7 @@ def _update_sales_payment(doc_no: str, payload: dict) -> dict:
     prepared_lines = []
     total_allocated = Decimal("0.00")
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             parent_id = _lock_draft_parent(cursor, "sales_payment", doc_no)
 
@@ -1936,7 +2015,7 @@ def _update_sales_return(doc_no: str, payload: dict) -> dict:
 
     grand_total = (net_subtotal + tax_total).quantize(Decimal("1"), rounding=ROUND_HALF_UP).quantize(_TWO_DP)
 
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             parent_id = _lock_draft_parent(cursor, "sales_return", doc_no)
             cursor.execute(
@@ -1971,20 +2050,36 @@ def _update_sales_return(doc_no: str, payload: dict) -> dict:
                 """,
                 [(parent_id, *line) for line in prepared_lines],
             )
-            if doc_status == "Submitted" and return_against:
-                _apply_return_to_sales_invoice(
-                    cursor,
-                    return_against,
-                    [
-                        {
-                            "sales_invoice_detail_id": line[1],
-                            "item_code": line[2],
-                            "return_qty": line[6],
-                        }
-                        for line in prepared_lines
-                    ],
-                    sign=1,
-                )
+            if doc_status == "Submitted":
+                if return_against:
+                    _apply_return_to_sales_invoice(
+                        cursor,
+                        return_against,
+                        [
+                            {
+                                "sales_invoice_detail_id": line[1],
+                                "item_code": line[2],
+                                "return_qty": line[6],
+                            }
+                            for line in prepared_lines
+                        ],
+                        sign=1,
+                    )
+                if restock:
+                    post_date = _clean_date(payload.get("posting_date"), default_today=True)
+                    ret_wh = _clean_str(payload.get("return_warehouse"), "", 100) or "WH-RETURN"
+                    for line in prepared_lines:
+                        stock_moves.post_stock_move(
+                            cursor,
+                            voucher_type="Sales Return",
+                            voucher_no=doc_no,
+                            posting_date=post_date,
+                            item_code=line[2],
+                            warehouse=ret_wh,
+                            qty_change=abs(line[6]),
+                            rate=line[8],
+                            remarks=f"Sales Return restock from {customer_name}",
+                        )
 
     return {
         "id": parent_id,
@@ -2119,19 +2214,29 @@ def _amend_sales_order(old_doc_no: str, payload: dict) -> dict:
 def _amend_sales_delivery(old_doc_no: str, payload: dict) -> dict:
     ensure_sales_tables()
     reason = _clean_str(payload.get("cancel_reason") or payload.get("reason"), "", 255)
+
+    def _on_cancel(cursor, old_row):
+        _reverse_delivery_from_sales_order(cursor, old_row)
+        stock_moves.reverse_voucher_stock_moves(cursor, "Sales Delivery", old_row["doc_no"], reason)
+
     return revision_engine.revise_submitted_record(
         "sales_delivery",
         old_doc_no,
         payload,
         _create_sales_delivery,
         reason=reason,
-        on_cancel_hook=_reverse_delivery_from_sales_order,
+        on_cancel_hook=_on_cancel,
     )
 
 
 def _amend_sales_invoice(old_doc_no: str, payload: dict) -> dict:
     ensure_sales_tables()
     reason = _clean_str(payload.get("cancel_reason") or payload.get("reason"), "", 255)
+
+    def _on_cancel(cursor, old_row):
+        _reverse_invoice_from_sales_delivery(cursor, old_row)
+        stock_moves.reverse_voucher_stock_moves(cursor, "Sales Invoice", old_row["doc_no"], reason)
+
     return revision_engine.revise_submitted_record(
         "sales_invoice",
         old_doc_no,
@@ -2139,7 +2244,7 @@ def _amend_sales_invoice(old_doc_no: str, payload: dict) -> dict:
         _create_sales_invoice,
         reason=reason,
         pre_cancel_hook=_check_invoice_can_cancel,
-        on_cancel_hook=_reverse_invoice_from_sales_delivery,
+        on_cancel_hook=_on_cancel,
     )
 
 
@@ -2159,13 +2264,18 @@ def _amend_sales_payment(old_doc_no: str, payload: dict) -> dict:
 def _amend_sales_return(old_doc_no: str, payload: dict) -> dict:
     ensure_sales_tables()
     reason = _clean_str(payload.get("cancel_reason") or payload.get("reason"), "", 255)
+
+    def _on_cancel(cursor, old_row):
+        _reverse_return_from_sales_invoice(cursor, old_row)
+        stock_moves.reverse_voucher_stock_moves(cursor, "Sales Return", old_row["doc_no"], reason)
+
     return revision_engine.revise_submitted_record(
         "sales_return",
         old_doc_no,
         payload,
         _create_sales_return,
         reason=reason,
-        on_cancel_hook=_reverse_return_from_sales_invoice,
+        on_cancel_hook=_on_cancel,
     )
 
 

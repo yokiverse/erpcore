@@ -11,7 +11,7 @@ Provides immutable audit-safe revisioning for submitted documents:
 
 import re
 from decimal import Decimal
-from django.db import connection, transaction
+from tenant_db import connection, get_current_tenant_db, tenant_atomic
 
 _REVISION_SUFFIX_RE = re.compile(r"/(\d+)$")
 
@@ -117,7 +117,7 @@ def revise_submitted_record(
         pre_cancel_hook: Optional callable `(cursor, old_row_dict)` raising ValueError to abort.
         on_cancel_hook: Optional callable `(cursor, old_row_dict)` posting reversing balances.
     """
-    with transaction.atomic():
+    with tenant_atomic():
         with connection.cursor() as cursor:
             ensure_revision_columns(cursor, table_name)
 

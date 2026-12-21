@@ -15,7 +15,6 @@ import {
   TotalsSummary,
 } from '../../components/commonItems.tsx';
 import {
-  CUSTOMERS,
   WAREHOUSES,
   CURRENCIES,
   RETURN_REASONS,
@@ -33,6 +32,8 @@ import {
   fetchSalesReturnDetail,
   fetchSalesInvoiceDetail,
 } from '../../components/sales.js';
+import { useCustomers } from '../../customer/useCustomers.js';
+import CreateCustomer from '../../customer/create_forms/Create_Customer.jsx';
 
 export default function CreateSalesReturn({
   onCancel,
@@ -44,6 +45,8 @@ export default function CreateSalesReturn({
   const isEditMode = Boolean(editDocNo);
   const displayDocNo = editDocNo || docNumber;
   const [customer, setCustomer] = useState(null);
+  const { customerOptions, loading: customersLoading, upsertCustomer } = useCustomers();
+  const [quickCustomerQuery, setQuickCustomerQuery] = useState(null);
   const [returnAgainst, setReturnAgainst] = useState(null);
   const [postingDate, setPostingDate] = useState(getTodayISO());
   const [restockInventory, setRestockInventory] = useState(true);
@@ -177,7 +180,7 @@ export default function CreateSalesReturn({
       return;
     }
     if (!customer) {
-      const cust = CUSTOMERS.find((c) => c.value === inv.customer);
+      const cust = customerOptions.find((c) => c.value === inv.customer);
       if (cust) {
         setCustomer(cust.value);
         setCurrency(cust.currency || 'INR');
@@ -228,7 +231,7 @@ export default function CreateSalesReturn({
     }
     setErrorMsg('');
     setSaving(true);
-    const customerObj = CUSTOMERS.find((c) => c.value === customer);
+    const customerObj = customerOptions.find((c) => c.value === customer);
     const payload = {
       customerCode: customer,
       customerName: customerObj?.label || customer,
@@ -465,11 +468,15 @@ export default function CreateSalesReturn({
         <LabelDropdown
           label="Customer Name"
           required
-          options={CUSTOMERS}
+          options={customerOptions}
+          loading={customersLoading}
           value={customer}
           onChange={handleCustomerChange}
           placeholder="Select customer..."
           searchPlaceholder="Search customer..."
+          emptyMessage="No customers yet. Click + to add one."
+          createNewLabel="New Customer"
+          onCreateNew={(query) => setQuickCustomerQuery(query)}
         />
         <ReadOnlyCell label="Credit Note No" value={displayDocNo} emphasis="strong" />
         <LabelDropdown
@@ -575,12 +582,22 @@ export default function CreateSalesReturn({
         </FormSection>
       </div>
 
-      <div className="erp-form-footer-bar">
-        <span style={{ fontSize: '0.8rem', color: 'var(--erp-text-muted)' }}>
-          Connected to MySQL (`sales_return` &amp; `sales_return_details`) via `components/sales.js`.
-        </span>
+      <div className="erp-form-footer-bar" style={{ justifyContent: 'flex-end' }}>
         <div className="erp-form-header-actions">{actionButtons}</div>
       </div>
+
+      {quickCustomerQuery !== null && (
+        <CreateCustomer
+          quickMode
+          initialName={quickCustomerQuery}
+          onCancel={() => setQuickCustomerQuery(null)}
+          onSave={(created) => {
+            const opt = upsertCustomer(created);
+            if (opt) handleCustomerChange(opt.value, opt);
+            setQuickCustomerQuery(null);
+          }}
+        />
+      )}
     </div>
   );
 }
