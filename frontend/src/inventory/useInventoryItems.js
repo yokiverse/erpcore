@@ -12,6 +12,7 @@ export function normalizeInventoryItem(item, rateMode = 'selling') {
   const sellingRate = Number(item.standard_selling_rate ?? item.standardSellingRate ?? 0);
   const valuationRate = Number(item.valuation_rate ?? item.valuationRate ?? 0);
   const taxRate = Number(item.default_tax_rate ?? item.defaultTaxRate ?? 18);
+  const itemGroup = item.item_group ?? item.itemGroup ?? 'Products';
   const totalStock = Number(item.total_stock ?? item.opening_stock ?? item.openingStock ?? 0);
   const rate =
     rateMode === 'cost'
@@ -22,7 +23,8 @@ export function normalizeInventoryItem(item, rateMode = 'selling') {
     value: itemCode,
     label: `${itemCode} · ${itemName}`,
     itemName,
-    subtitle: `${baseUom} · ${rateMode === 'cost' ? 'Cost' : 'Rate'} ₹${rate.toLocaleString('en-IN', {
+    itemGroup,
+    subtitle: `${itemGroup} · ${baseUom} · ${rateMode === 'cost' ? 'Cost' : 'Rate'} ₹${rate.toLocaleString('en-IN', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })} · Stock: ${totalStock}`,

@@ -33,13 +33,14 @@ export default function CreateItems({
   quickMode = false,
   initialName = '',
   defaultWarehouseOverride = 'WH-MAIN',
+  defaultItemGroupOverride = 'Products',
 }) {
   const isEditMode = Boolean(editItemCode);
   const [expanded, setExpanded] = useState(!quickMode);
 
   const [itemCode, setItemCode] = useState('');
   const [itemName, setItemName] = useState(initialName || '');
-  const [itemGroup, setItemGroup] = useState('Products');
+  const [itemGroup, setItemGroup] = useState(defaultItemGroupOverride || 'Products');
   const [description, setDescription] = useState('');
   const [baseUom, setBaseUom] = useState('Nos');
   const [barcode, setBarcode] = useState('');

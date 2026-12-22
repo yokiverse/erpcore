@@ -26,6 +26,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 import revision_engine
 import stock_moves
+import gl_engine
 
 
 # ============================================================================
@@ -961,6 +962,14 @@ def _create_sales_delivery(payload: dict, forced_doc_no: str | None = None) -> d
                         rate=line[8],
                         remarks=f"Sales Delivery to {customer_name}",
                     )
+                gl_engine.post_sales_delivery_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=post_date,
+                    customer_code=customer_code,
+                    customer_name=customer_name,
+                    remarks=_clean_str(payload.get("remarks")),
+                )
 
     return {
         "id": parent_id,
@@ -1115,6 +1124,25 @@ def _create_sales_invoice(payload: dict, forced_doc_no: str | None = None) -> di
                             rate=line[6],
                             remarks=f"Sales Invoice (stock update) to {customer_name}",
                         )
+                gl_engine.post_sales_invoice_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=_clean_date(payload.get("posting_date"), default_today=True),
+                    customer_code=customer_code,
+                    customer_name=customer_name,
+                    debit_to_account=_clean_str(payload.get("debit_to_account"), "1200", 64),
+                    lines=[{"income_account": ln[9], "line_net": ln[11]} for ln in prepared_lines],
+                    net_subtotal=net_subtotal,
+                    tax_total=tax_total,
+                    apply_discount_on=apply_disc_on,
+                    additional_discount_pct=addl_disc_pct,
+                    additional_discount_amt=addl_disc_amt,
+                    rounding_adjustment=rounding_adj,
+                    grand_total=grand_total,
+                    update_stock=bool(update_stock),
+                    reference_no=_clean_str(payload.get("po_no"), "", 100),
+                    remarks=_clean_str(payload.get("remarks")),
+                )
 
     return {
         "id": parent_id,
@@ -1242,6 +1270,23 @@ def _create_sales_payment(payload: dict, forced_doc_no: str | None = None) -> di
                     ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     [(parent_id, *line) for line in prepared_lines],
+                )
+            if doc_status == "Submitted":
+                gl_engine.post_sales_payment_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=_clean_date(payload.get("posting_date"), default_today=True),
+                    customer_code=customer_code,
+                    customer_name=customer_name,
+                    paid_from_account=_clean_str(payload.get("paid_from_account"), "1200", 64),
+                    paid_to_account=_clean_str(payload.get("paid_to_account"), "1020", 64),
+                    amount_received=amount_received,
+                    write_off_amount=write_off_amount,
+                    currency=currency,
+                    mode_of_payment=_clean_str(payload.get("mode_of_payment"), "Bank Transfer", 64),
+                    reference_no=_clean_str(payload.get("reference_no"), "", 120),
+                    reference_date=_clean_date(payload.get("reference_date")),
+                    remarks=_clean_str(payload.get("remarks")),
                 )
 
     return {
@@ -1388,6 +1433,19 @@ def _create_sales_return(payload: dict, forced_doc_no: str | None = None) -> dic
                             rate=line[8],
                             remarks=f"Sales Return restock from {customer_name}",
                         )
+                gl_engine.post_sales_return_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=_clean_date(payload.get("posting_date"), default_today=True),
+                    customer_code=customer_code,
+                    customer_name=customer_name,
+                    net_subtotal=net_subtotal,
+                    tax_total=tax_total,
+                    grand_total=grand_total,
+                    restock_inventory=bool(restock),
+                    reference_no=return_against,
+                    remarks=_clean_str(payload.get("remarks")),
+                )
 
     return {
         "id": parent_id,
@@ -1660,6 +1718,14 @@ def _update_sales_delivery(doc_no: str, payload: dict) -> dict:
                         rate=line[8],
                         remarks=f"Sales Delivery to {customer_name}",
                     )
+                gl_engine.post_sales_delivery_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=post_date,
+                    customer_code=customer_code,
+                    customer_name=customer_name,
+                    remarks=_clean_str(payload.get("remarks")),
+                )
 
     return {
         "id": parent_id,
@@ -1813,6 +1879,25 @@ def _update_sales_invoice(doc_no: str, payload: dict) -> dict:
                             rate=line[6],
                             remarks=f"Sales Invoice (stock update) to {customer_name}",
                         )
+                gl_engine.post_sales_invoice_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=_clean_date(payload.get("posting_date"), default_today=True),
+                    customer_code=customer_code,
+                    customer_name=customer_name,
+                    debit_to_account=_clean_str(payload.get("debit_to_account"), "1200", 64),
+                    lines=[{"income_account": ln[9], "line_net": ln[11]} for ln in prepared_lines],
+                    net_subtotal=net_subtotal,
+                    tax_total=tax_total,
+                    apply_discount_on=apply_disc_on,
+                    additional_discount_pct=addl_disc_pct,
+                    additional_discount_amt=addl_disc_amt,
+                    rounding_adjustment=rounding_adj,
+                    grand_total=grand_total,
+                    update_stock=bool(update_stock),
+                    reference_no=_clean_str(payload.get("po_no"), "", 100),
+                    remarks=_clean_str(payload.get("remarks")),
+                )
 
     return {
         "id": parent_id,
@@ -1937,6 +2022,23 @@ def _update_sales_payment(doc_no: str, payload: dict) -> dict:
                     ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     [(parent_id, *line) for line in prepared_lines],
+                )
+            if doc_status == "Submitted":
+                gl_engine.post_sales_payment_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=_clean_date(payload.get("posting_date"), default_today=True),
+                    customer_code=customer_code,
+                    customer_name=customer_name,
+                    paid_from_account=_clean_str(payload.get("paid_from_account"), "1200", 64),
+                    paid_to_account=_clean_str(payload.get("paid_to_account"), "1020", 64),
+                    amount_received=amount_received,
+                    write_off_amount=write_off_amount,
+                    currency=currency,
+                    mode_of_payment=_clean_str(payload.get("mode_of_payment"), "Bank Transfer", 64),
+                    reference_no=_clean_str(payload.get("reference_no"), "", 120),
+                    reference_date=_clean_date(payload.get("reference_date")),
+                    remarks=_clean_str(payload.get("remarks")),
                 )
 
     return {
@@ -2080,6 +2182,19 @@ def _update_sales_return(doc_no: str, payload: dict) -> dict:
                             rate=line[8],
                             remarks=f"Sales Return restock from {customer_name}",
                         )
+                gl_engine.post_sales_return_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=_clean_date(payload.get("posting_date"), default_today=True),
+                    customer_code=customer_code,
+                    customer_name=customer_name,
+                    net_subtotal=net_subtotal,
+                    tax_total=tax_total,
+                    grand_total=grand_total,
+                    restock_inventory=bool(restock),
+                    reference_no=return_against,
+                    remarks=_clean_str(payload.get("remarks")),
+                )
 
     return {
         "id": parent_id,
@@ -2218,6 +2333,7 @@ def _amend_sales_delivery(old_doc_no: str, payload: dict) -> dict:
     def _on_cancel(cursor, old_row):
         _reverse_delivery_from_sales_order(cursor, old_row)
         stock_moves.reverse_voucher_stock_moves(cursor, "Sales Delivery", old_row["doc_no"], reason)
+        gl_engine.reverse_voucher_gl_entries(cursor, "Sales Delivery", old_row["doc_no"], reason)
 
     return revision_engine.revise_submitted_record(
         "sales_delivery",
@@ -2236,6 +2352,7 @@ def _amend_sales_invoice(old_doc_no: str, payload: dict) -> dict:
     def _on_cancel(cursor, old_row):
         _reverse_invoice_from_sales_delivery(cursor, old_row)
         stock_moves.reverse_voucher_stock_moves(cursor, "Sales Invoice", old_row["doc_no"], reason)
+        gl_engine.reverse_voucher_gl_entries(cursor, "Sales Invoice", old_row["doc_no"], reason)
 
     return revision_engine.revise_submitted_record(
         "sales_invoice",
@@ -2251,13 +2368,19 @@ def _amend_sales_invoice(old_doc_no: str, payload: dict) -> dict:
 def _amend_sales_payment(old_doc_no: str, payload: dict) -> dict:
     ensure_sales_tables()
     reason = _clean_str(payload.get("cancel_reason") or payload.get("reason"), "", 255)
+
+    def _on_cancel(cursor, old_row):
+        _restore_invoice_balances_on_payment_cancel(cursor, old_row)
+        gl_engine.reverse_voucher_gl_entries(cursor, "Sales Payment", old_row["doc_no"], reason)
+        gl_engine.cancel_synced_bank_transactions(cursor, "Sales Payment", old_row["doc_no"], reason)
+
     return revision_engine.revise_submitted_record(
         "sales_payment",
         old_doc_no,
         payload,
         _create_sales_payment,
         reason=reason,
-        on_cancel_hook=_restore_invoice_balances_on_payment_cancel,
+        on_cancel_hook=_on_cancel,
     )
 
 
@@ -2268,6 +2391,7 @@ def _amend_sales_return(old_doc_no: str, payload: dict) -> dict:
     def _on_cancel(cursor, old_row):
         _reverse_return_from_sales_invoice(cursor, old_row)
         stock_moves.reverse_voucher_stock_moves(cursor, "Sales Return", old_row["doc_no"], reason)
+        gl_engine.reverse_voucher_gl_entries(cursor, "Sales Return", old_row["doc_no"], reason)
 
     return revision_engine.revise_submitted_record(
         "sales_return",

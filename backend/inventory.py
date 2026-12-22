@@ -22,6 +22,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 import revision_engine
 import stock_moves
+import gl_engine
 
 _INVENTORY_DDL = [
     """
@@ -326,6 +327,13 @@ def _create_item(payload: dict) -> dict:
                     rate=valuation_rate,
                     remarks=f"Opening stock for {item_name}",
                 )
+                gl_engine.post_opening_stock_gl(
+                    cursor,
+                    item_code=item_code,
+                    posting_date=date.today().isoformat(),
+                    value=(opening_stock * valuation_rate).quantize(_TWO_DP, rounding=ROUND_HALF_UP),
+                    remarks=f"Opening stock for {item_name}",
+                )
 
     return {"id": item_id, "item_code": item_code, "item_name": item_name, "opening_stock": str(opening_stock)}
 
@@ -442,6 +450,13 @@ def _create_adjustment(payload: dict, forced_doc_no: str | None = None) -> dict:
             )
             if doc_status == "Submitted":
                 _post_adjustment_moves(cursor, doc_no, p_date, p_time, lines, remarks)
+                gl_engine.post_inventory_adjustment_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=p_date,
+                    adjustment_account=_str(payload.get("adjustment_account"), "5040", 64),
+                    remarks=remarks,
+                )
     return {"id": parent_id, "doc_no": doc_no, "net_qty_diff": str(net_diff), "total_value_diff": str(total_val), "status": doc_status}
 
 
@@ -480,15 +495,27 @@ def _update_adjustment(doc_no: str, payload: dict) -> dict:
             )
             if doc_status == "Submitted":
                 _post_adjustment_moves(cursor, doc_no, p_date, p_time, lines, remarks)
+                gl_engine.post_inventory_adjustment_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=p_date,
+                    adjustment_account=_str(payload.get("adjustment_account"), "5040", 64),
+                    remarks=remarks,
+                )
     return {"id": parent_id, "doc_no": doc_no, "net_qty_diff": str(net_diff), "total_value_diff": str(total_val), "status": doc_status}
 
 
 def _amend_adjustment(old_doc_no: str, payload: dict) -> dict:
     ensure_inventory_tables()
     reason = _str(payload.get("cancel_reason") or payload.get("reason"), "", 255)
+
+    def _on_cancel(cur, old):
+        stock_moves.reverse_voucher_stock_moves(cur, "Inventory Adjustment", old["doc_no"], reason)
+        gl_engine.reverse_voucher_gl_entries(cur, "Inventory Adjustment", old["doc_no"], reason)
+
     return revision_engine.revise_submitted_record(
         "inventory_adjustment", old_doc_no, payload, _create_adjustment, reason=reason,
-        on_cancel_hook=lambda cur, old: stock_moves.reverse_voucher_stock_moves(cur, "Inventory Adjustment", old["doc_no"], reason),
+        on_cancel_hook=_on_cancel,
     )
 
 
@@ -565,6 +592,13 @@ def _create_disposal(payload: dict, forced_doc_no: str | None = None) -> dict:
             )
             if doc_status == "Submitted":
                 _post_disposal_moves(cursor, doc_no, p_date, p_time, lines, reason)
+                gl_engine.post_inventory_disposal_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=p_date,
+                    write_off_account=_str(payload.get("write_off_account"), "5050", 64),
+                    remarks=_str(payload.get("remarks")) or reason,
+                )
     return {"id": parent_id, "doc_no": doc_no, "total_qty": str(total_qty), "total_value": str(total_val), "status": doc_status}
 
 
@@ -602,15 +636,27 @@ def _update_disposal(doc_no: str, payload: dict) -> dict:
             )
             if doc_status == "Submitted":
                 _post_disposal_moves(cursor, doc_no, p_date, p_time, lines, reason)
+                gl_engine.post_inventory_disposal_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=p_date,
+                    write_off_account=_str(payload.get("write_off_account"), "5050", 64),
+                    remarks=_str(payload.get("remarks")) or reason,
+                )
     return {"id": parent_id, "doc_no": doc_no, "total_qty": str(total_qty), "total_value": str(total_val), "status": doc_status}
 
 
 def _amend_disposal(old_doc_no: str, payload: dict) -> dict:
     ensure_inventory_tables()
     reason = _str(payload.get("cancel_reason") or payload.get("reason"), "", 255)
+
+    def _on_cancel(cur, old):
+        stock_moves.reverse_voucher_stock_moves(cur, "Inventory Disposal", old["doc_no"], reason)
+        gl_engine.reverse_voucher_gl_entries(cur, "Inventory Disposal", old["doc_no"], reason)
+
     return revision_engine.revise_submitted_record(
         "inventory_disposal", old_doc_no, payload, _create_disposal, reason=reason,
-        on_cancel_hook=lambda cur, old: stock_moves.reverse_voucher_stock_moves(cur, "Inventory Disposal", old["doc_no"], reason),
+        on_cancel_hook=_on_cancel,
     )
 
 

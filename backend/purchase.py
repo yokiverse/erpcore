@@ -27,6 +27,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 import revision_engine
 import stock_moves
+import gl_engine
 
 
 # ============================================================================
@@ -903,6 +904,14 @@ def _create_purchase_receipt(payload: dict, forced_doc_no: str | None = None) ->
                         rate=l[7],
                         remarks=f"Purchase Receipt from {supplier_name}",
                     )
+                gl_engine.post_purchase_receipt_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=post_date,
+                    supplier_code=supplier_code,
+                    supplier_name=supplier_name,
+                    remarks=_clean_str(payload.get("remarks")),
+                )
 
     return {
         "id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name,
@@ -1021,6 +1030,26 @@ def _create_purchase_invoice(payload: dict, forced_doc_no: str | None = None) ->
                             rate=l[6],
                             remarks=f"Purchase Invoice (stock update) from {supplier_name}",
                         )
+                gl_engine.post_purchase_invoice_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=_clean_date(payload.get("posting_date"), default_today=True),
+                    supplier_code=supplier_code,
+                    supplier_name=supplier_name,
+                    credit_to_account=_clean_str(payload.get("credit_to_account"), "2010", 64),
+                    lines=[{"expense_account": ln[9], "line_net": ln[11]} for ln in prepared_lines],
+                    net_subtotal=net_subtotal,
+                    tax_total=tax_total,
+                    apply_discount_on=apply_disc_on,
+                    additional_discount_pct=addl_disc_pct,
+                    additional_discount_amt=addl_disc_amt,
+                    rounding_adjustment=rounding_adj,
+                    grand_total=grand_total,
+                    reference_receipt_no=reference_receipt_no,
+                    update_stock=bool(update_stock),
+                    reference_no=_clean_str(payload.get("bill_no"), "", 100),
+                    remarks=_clean_str(payload.get("remarks")),
+                )
 
     return {
         "id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name,
@@ -1122,6 +1151,23 @@ def _create_purchase_payment(payload: dict, forced_doc_no: str | None = None) ->
                     ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     [(parent_id, *line) for line in prepared_lines],
+                )
+            if doc_status == "Submitted":
+                gl_engine.post_purchase_payment_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=_clean_date(payload.get("posting_date"), default_today=True),
+                    supplier_code=supplier_code,
+                    supplier_name=supplier_name,
+                    paid_from_account=_clean_str(payload.get("paid_from_account"), "1020", 64),
+                    paid_to_account=_clean_str(payload.get("paid_to_account"), "2010", 64),
+                    amount_paid=amount_paid,
+                    write_off_amount=write_off_amount,
+                    currency=currency,
+                    mode_of_payment=_clean_str(payload.get("mode_of_payment"), "Bank Transfer", 64),
+                    reference_no=_clean_str(payload.get("reference_no"), "", 120),
+                    reference_date=_clean_date(payload.get("reference_date")),
+                    remarks=_clean_str(payload.get("remarks")),
                 )
 
     return {
@@ -1228,6 +1274,19 @@ def _create_purchase_return(payload: dict, forced_doc_no: str | None = None) -> 
                             rate=l[8],
                             remarks=f"Purchase Return to {supplier_name}",
                         )
+                gl_engine.post_purchase_return_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=_clean_date(payload.get("posting_date"), default_today=True),
+                    supplier_code=supplier_code,
+                    supplier_name=supplier_name,
+                    net_subtotal=net_subtotal,
+                    tax_total=tax_total,
+                    grand_total=grand_total,
+                    return_stock=bool(return_stock),
+                    reference_no=return_against,
+                    remarks=_clean_str(payload.get("remarks")),
+                )
 
     return {
         "id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name,
@@ -1417,6 +1476,14 @@ def _update_purchase_receipt(doc_no: str, payload: dict) -> dict:
                         rate=l[7],
                         remarks=f"Purchase Receipt from {supplier_name}",
                     )
+                gl_engine.post_purchase_receipt_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=post_date,
+                    supplier_code=supplier_code,
+                    supplier_name=supplier_name,
+                    remarks=_clean_str(payload.get("remarks")),
+                )
 
     return {"id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name, "grand_total": str(grand_total), "status": doc_status}
 
@@ -1526,6 +1593,26 @@ def _update_purchase_invoice(doc_no: str, payload: dict) -> dict:
                             rate=l[6],
                             remarks=f"Purchase Invoice (stock update) from {supplier_name}",
                         )
+                gl_engine.post_purchase_invoice_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=_clean_date(payload.get("posting_date"), default_today=True),
+                    supplier_code=supplier_code,
+                    supplier_name=supplier_name,
+                    credit_to_account=_clean_str(payload.get("credit_to_account"), "2010", 64),
+                    lines=[{"expense_account": ln[9], "line_net": ln[11]} for ln in prepared_lines],
+                    net_subtotal=net_subtotal,
+                    tax_total=tax_total,
+                    apply_discount_on=apply_disc_on,
+                    additional_discount_pct=addl_disc_pct,
+                    additional_discount_amt=addl_disc_amt,
+                    rounding_adjustment=rounding_adj,
+                    grand_total=grand_total,
+                    reference_receipt_no=reference_receipt_no,
+                    update_stock=bool(update_stock),
+                    reference_no=_clean_str(payload.get("bill_no"), "", 100),
+                    remarks=_clean_str(payload.get("remarks")),
+                )
 
     return {"id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name, "grand_total": str(grand_total), "status": doc_status}
 
@@ -1607,6 +1694,23 @@ def _update_purchase_payment(doc_no: str, payload: dict) -> dict:
                     ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     [(parent_id, *line) for line in prepared_lines],
+                )
+            if doc_status == "Submitted":
+                gl_engine.post_purchase_payment_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=_clean_date(payload.get("posting_date"), default_today=True),
+                    supplier_code=supplier_code,
+                    supplier_name=supplier_name,
+                    paid_from_account=_clean_str(payload.get("paid_from_account"), "1020", 64),
+                    paid_to_account=_clean_str(payload.get("paid_to_account"), "2010", 64),
+                    amount_paid=amount_paid,
+                    write_off_amount=write_off_amount,
+                    currency=currency,
+                    mode_of_payment=_clean_str(payload.get("mode_of_payment"), "Bank Transfer", 64),
+                    reference_no=_clean_str(payload.get("reference_no"), "", 120),
+                    reference_date=_clean_date(payload.get("reference_date")),
+                    remarks=_clean_str(payload.get("remarks")),
                 )
 
     return {"id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name, "amount_paid": str(amount_paid), "status": doc_status}
@@ -1706,6 +1810,19 @@ def _update_purchase_return(doc_no: str, payload: dict) -> dict:
                             rate=l[8],
                             remarks=f"Purchase Return to {supplier_name}",
                         )
+                gl_engine.post_purchase_return_gl(
+                    cursor,
+                    doc_no=doc_no,
+                    posting_date=_clean_date(payload.get("posting_date"), default_today=True),
+                    supplier_code=supplier_code,
+                    supplier_name=supplier_name,
+                    net_subtotal=net_subtotal,
+                    tax_total=tax_total,
+                    grand_total=grand_total,
+                    return_stock=bool(return_stock),
+                    reference_no=return_against,
+                    remarks=_clean_str(payload.get("remarks")),
+                )
 
     return {"id": parent_id, "doc_no": doc_no, "supplier_name": supplier_name, "grand_total": str(grand_total), "status": doc_status}
 
@@ -1726,6 +1843,7 @@ def _amend_purchase_receipt(old_doc_no: str, payload: dict) -> dict:
     def _on_cancel(cursor, old_row):
         _reverse_receipt_from_purchase_order(cursor, old_row)
         stock_moves.reverse_voucher_stock_moves(cursor, "Purchase Receipt", old_row["doc_no"], reason)
+        gl_engine.reverse_voucher_gl_entries(cursor, "Purchase Receipt", old_row["doc_no"], reason)
 
     return revision_engine.revise_submitted_record(
         "purchase_receipt", old_doc_no, payload, _create_purchase_receipt,
@@ -1740,6 +1858,7 @@ def _amend_purchase_invoice(old_doc_no: str, payload: dict) -> dict:
     def _on_cancel(cursor, old_row):
         _reverse_invoice_from_purchase_receipt(cursor, old_row)
         stock_moves.reverse_voucher_stock_moves(cursor, "Purchase Invoice", old_row["doc_no"], reason)
+        gl_engine.reverse_voucher_gl_entries(cursor, "Purchase Invoice", old_row["doc_no"], reason)
 
     return revision_engine.revise_submitted_record(
         "purchase_invoice", old_doc_no, payload, _create_purchase_invoice,
@@ -1751,9 +1870,15 @@ def _amend_purchase_invoice(old_doc_no: str, payload: dict) -> dict:
 def _amend_purchase_payment(old_doc_no: str, payload: dict) -> dict:
     ensure_purchase_tables()
     reason = _clean_str(payload.get("cancel_reason") or payload.get("reason"), "", 255)
+
+    def _on_cancel(cursor, old_row):
+        _restore_bill_balances_on_payment_cancel(cursor, old_row)
+        gl_engine.reverse_voucher_gl_entries(cursor, "Purchase Payment", old_row["doc_no"], reason)
+        gl_engine.cancel_synced_bank_transactions(cursor, "Purchase Payment", old_row["doc_no"], reason)
+
     return revision_engine.revise_submitted_record(
         "purchase_payment", old_doc_no, payload, _create_purchase_payment,
-        reason=reason, on_cancel_hook=_restore_bill_balances_on_payment_cancel,
+        reason=reason, on_cancel_hook=_on_cancel,
     )
 
 
@@ -1764,6 +1889,7 @@ def _amend_purchase_return(old_doc_no: str, payload: dict) -> dict:
     def _on_cancel(cursor, old_row):
         _reverse_return_from_purchase_invoice(cursor, old_row)
         stock_moves.reverse_voucher_stock_moves(cursor, "Purchase Return", old_row["doc_no"], reason)
+        gl_engine.reverse_voucher_gl_entries(cursor, "Purchase Return", old_row["doc_no"], reason)
 
     return revision_engine.revise_submitted_record(
         "purchase_return", old_doc_no, payload, _create_purchase_return,

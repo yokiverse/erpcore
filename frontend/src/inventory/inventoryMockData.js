@@ -12,6 +12,7 @@ export {
 export const ITEM_GROUPS = [
   'Products',
   'Raw Material',
+  'Manufactured',
   'Consumables',
   'Finished Goods',
   'Sub Assemblies',
@@ -71,6 +72,8 @@ export const VOUCHER_TYPE_OPTIONS = [
   { value: 'Purchase Receipt', label: 'Purchase Receipt' },
   { value: 'Purchase Invoice', label: 'Purchase Invoice' },
   { value: 'Purchase Return', label: 'Purchase Return' },
+  { value: 'WO Material Issue', label: 'WO Material Issue' },
+  { value: 'WO Manufacture', label: 'WO Manufacture' },
 ];
 
 export function makeEmptyAdjustmentRow(defaultWarehouse = 'WH-MAIN') {

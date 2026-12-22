@@ -1,6 +1,9 @@
 import Sales from './main/sales.jsx';
 import Purchase from './main/purchase.jsx';
 import Inventory from './main/inventory.jsx';
+import Manufacturing from './main/manufacturing.jsx';
+import Hrm from './main/hrm.jsx';
+import Accounts from './main/accounts.jsx';
 import Customer from './main/customer.jsx';
 import Supplier from './main/supplier.jsx';
 import UsersPage from './main/users.jsx';
@@ -25,8 +28,23 @@ export const routes = [
     component: Inventory,
   },
   {
+    path: '/manufacturing',
+    name: 'Manufacturing',
+    component: Manufacturing,
+  },
+  {
+    path: '/hrm',
+    name: 'HRM',
+    component: Hrm,
+  },
+  {
+    path: '/accounts',
+    name: 'Accounts',
+    component: Accounts,
+  },
+  {
     path: '/customer',
-    name: 'Customer',
+    name: 'CRM & Customers',
     component: Customer,
   },
   {

@@ -158,8 +158,12 @@ def _record_migration(cursor, key: str, description: str) -> None:
 
 def _apply_erp_schema(cursor, *, include_saas_main: bool = False) -> list[str]:
     """Create/upgrade all ERP tables and columns on the given cursor's database."""
+    import accounts
     import customer
+    import gl_engine
+    import hrm
     import inventory
+    import manufacturing
     import purchase
     import revision_engine
     import sales
@@ -230,7 +234,43 @@ def _apply_erp_schema(cursor, *, include_saas_main: bool = False) -> list[str]:
     _record_migration(cursor, "0008_supplier_module", "Supplier master and supplier_contact_details")
     applied.append("0008_supplier_module")
 
-    # Step H: SaaS control-plane tables (main database ONLY)
+    # Step H: Manufacturing tables (8 tables)
+    for ddl in manufacturing._MFG_DDL:
+        cursor.execute(ddl)
+    for master_table in manufacturing._ALLOWED_TABLES.keys():
+        revision_engine.ensure_revision_columns(cursor, master_table)
+    _record_migration(cursor, "0010_manufacturing_module", "BOM, Work Order, Material Issue, Production Entry + revision columns")
+    applied.append("0010_manufacturing_module")
+
+    # Step H2: HRM tables (8 tables)
+    for ddl in hrm._HRM_DDL:
+        cursor.execute(ddl)
+    revision_engine.ensure_revision_columns(cursor, "hrm_salary_slip")
+    hrm.seed_default_departments(cursor)
+    _record_migration(cursor, "0011_hrm_module", "Employees, Attendance, Leave, Payroll, Departments, Designations, Holidays")
+    applied.append("0011_hrm_module")
+
+    # Step H3: Accounts, GL Engine & Banking tables (8 tables)
+    for ddl in gl_engine._GL_DDL:
+        cursor.execute(ddl)
+    gl_engine._seed_defaults(cursor)
+    for ddl in accounts._ACCOUNTS_DDL:
+        cursor.execute(ddl)
+    revision_engine.ensure_revision_columns(cursor, "acc_journal_entry")
+    revision_engine.ensure_revision_columns(cursor, "acc_bank_transaction")
+    accounts.seed_default_bank_accounts(cursor)
+    _record_migration(cursor, "0012_accounts_banking_module", "Chart of Accounts, Fiscal Periods, Accounts Setup, GL Entries, Journal Entry, Bank Accounts & Transactions")
+    applied.append("0012_accounts_banking_module")
+
+    # Step H4: CRM tables inside Customer module (9 tables)
+    for ddl in customer._CRM_DDL:
+        cursor.execute(ddl)
+    revision_engine.ensure_revision_columns(cursor, "crm_quotation")
+    customer.seed_crm_defaults(cursor)
+    _record_migration(cursor, "0013_crm_module", "Leads, Opportunities, Quotations, Activities, Sales Stages, Lead Sources, Lost Reasons")
+    applied.append("0013_crm_module")
+
+    # Step I: SaaS control-plane tables (main database ONLY)
     if include_saas_main:
         import auth_saas
         for ddl in auth_saas._SAAS_DDL:

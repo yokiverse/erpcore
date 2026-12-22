@@ -1,24 +1,31 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, Pencil } from 'lucide-react';
 import { Modal, FormSection, ReadOnlyCell, ActionButton } from '../../components/commonItems.tsx';
-import { fetchCustomerDetail } from '../../components/customer.js';
+import { fetchCustomerCrmHistory, fetchCustomerDetail } from '../../components/customer.js';
 import { formatMoney } from '../customerConstants.js';
 
 export default function ViewCustomer({ customerCode, onClose, onEdit }) {
   const [doc, setDoc] = useState(null);
+  const [crmHistory, setCrmHistory] = useState({ leads: [], opportunities: [], quotations: [], activities: [] });
   const [loading, setLoading] = useState(Boolean(customerCode));
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!customerCode) return;
     let active = true;
-    fetchCustomerDetail(customerCode).then((res) => {
+    Promise.all([
+      fetchCustomerDetail(customerCode),
+      fetchCustomerCrmHistory(customerCode),
+    ]).then(([res, hRes]) => {
       if (!active) return;
       if (res.ok) {
         setDoc(res.data);
         setError('');
       } else {
         setError(res.error || 'Could not load customer details.');
+      }
+      if (hRes.ok && hRes.data) {
+        setCrmHistory(hRes.data);
       }
       setLoading(false);
     });
@@ -114,6 +121,31 @@ export default function ViewCustomer({ customerCode, onClose, onEdit }) {
               </table>
             </div>
           </FormSection>
+
+          {(crmHistory.leads.length > 0 || crmHistory.opportunities.length > 0 || crmHistory.quotations.length > 0 || crmHistory.activities.length > 0) && (
+            <FormSection title="CRM History" description="Linked leads, deals, quotations, and activities">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.84rem' }}>
+                {crmHistory.leads.map((l) => (
+                  <div key={l.doc_no} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', background: '#f8fafc', borderRadius: 6 }}>
+                    <span>Lead <strong>{l.doc_no}</strong> · {l.lead_name}</span>
+                    <span>{l.status}</span>
+                  </div>
+                ))}
+                {crmHistory.opportunities.map((o) => (
+                  <div key={o.doc_no} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', background: '#f8fafc', borderRadius: 6 }}>
+                    <span>Deal <strong>{o.doc_no}</strong> · {o.title} ({o.sales_stage})</span>
+                    <strong>{formatMoney(o.estimated_amount, doc.currency)}</strong>
+                  </div>
+                ))}
+                {crmHistory.quotations.map((q) => (
+                  <div key={q.doc_no} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', background: '#f8fafc', borderRadius: 6 }}>
+                    <span>Quote <strong>{q.doc_no}</strong> · {q.status}{q.converted_sales_order_no ? ` → ${q.converted_sales_order_no}` : ''}</span>
+                    <strong>{formatMoney(q.grand_total, doc.currency)}</strong>
+                  </div>
+                ))}
+              </div>
+            </FormSection>
+          )}
         </>
       )}
     </Modal>
