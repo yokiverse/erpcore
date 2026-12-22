@@ -159,6 +159,7 @@ def _record_migration(cursor, key: str, description: str) -> None:
 def _apply_erp_schema(cursor, *, include_saas_main: bool = False) -> list[str]:
     """Create/upgrade all ERP tables and columns on the given cursor's database."""
     import accounts
+    import activity_log
     import customer
     import gl_engine
     import hrm
@@ -269,6 +270,12 @@ def _apply_erp_schema(cursor, *, include_saas_main: bool = False) -> list[str]:
     customer.seed_crm_defaults(cursor)
     _record_migration(cursor, "0013_crm_module", "Leads, Opportunities, Quotations, Activities, Sales Stages, Lead Sources, Lost Reasons")
     applied.append("0013_crm_module")
+
+    # Step H5: System-Wide Immutable Activity & Audit Log (1 table)
+    for ddl in activity_log._ACTIVITY_DDL:
+        cursor.execute(ddl)
+    _record_migration(cursor, "0014_activity_log_module", "Append-only CRUD activity log with user_id, IP address, table, and redacted payload")
+    applied.append("0014_activity_log_module")
 
     # Step I: SaaS control-plane tables (main database ONLY)
     if include_saas_main:

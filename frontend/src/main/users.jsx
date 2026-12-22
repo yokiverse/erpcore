@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Save } from 'lucide-react';
+import { AlertCircle, Save, UserCog, ShieldCheck } from 'lucide-react';
 import {
   TransactionFormButton,
   Modal,
@@ -9,6 +9,7 @@ import {
   FormSection,
 } from '../components/commonItems.tsx';
 import { fetchCompanyUsers, createCompanyUser } from '../components/auth.js';
+import { ActivityLog } from './activityLog.jsx';
 
 const ROLE_OPTIONS = [
   { value: 'User', label: 'User' },
@@ -16,6 +17,7 @@ const ROLE_OPTIONS = [
 ];
 
 export function UsersPage({ currentUser }) {
+  const [activeTab, setActiveTab] = useState('users'); // 'users' | 'activity'
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -92,11 +94,41 @@ export function UsersPage({ currentUser }) {
       <div className="erp-module-header">
         <h1 className="erp-module-title">Users</h1>
         <p className="erp-module-subtitle">
-          Manage team members who can sign in to your company workspace.
+          Manage team members and inspect the complete system activity log.
         </p>
       </div>
 
       <div className="erp-module-card">
+        <div role="tablist" aria-label="Users Tabs" className="erp-tabs-bar">
+          <button
+            id="users-tab-members"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'users'}
+            onClick={() => setActiveTab('users')}
+            className={`erp-tab-btn ${activeTab === 'users' ? 'is-active' : ''}`}
+          >
+            <UserCog size={15} />
+            <span>Team Users</span>
+          </button>
+          <button
+            id="users-tab-activity"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'activity'}
+            onClick={() => setActiveTab('activity')}
+            className={`erp-tab-btn ${activeTab === 'activity' ? 'is-active' : ''}`}
+          >
+            <ShieldCheck size={15} />
+            <span>Activity Log</span>
+          </button>
+        </div>
+
+        {activeTab === 'activity' ? (
+          <div className="erp-tab-panel">
+            <ActivityLog embedded />
+          </div>
+        ) : (
         <div className="erp-tab-panel">
           <div className="erp-tab-header">
             <div className="erp-tab-title-group">
@@ -151,6 +183,7 @@ export function UsersPage({ currentUser }) {
             </div>
           )}
         </div>
+        )}
       </div>
 
       <Modal

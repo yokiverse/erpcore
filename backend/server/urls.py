@@ -12,6 +12,9 @@ import auth_saas
 import manufacturing
 import hrm
 import accounts
+import reports
+import dashboard
+import activity_log
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -187,4 +190,16 @@ urlpatterns = [
     path('api/crm/sources/<int:source_id>/', customer.crm_source_delete_view, name='crm-source-delete'),
     path('api/crm/lost-reasons/', customer.crm_lost_reasons_view, name='crm-lost-reasons'),
     path('api/crm/lost-reasons/<int:reason_id>/', customer.crm_lost_reason_delete_view, name='crm-lost-reason-delete'),
+
+    # Unified Reports Center endpoints (single-file reports.py)
+    path('api/reports/catalog/', reports.reports_catalog_view, name='reports-catalog'),
+    path('api/reports/<str:report_id>/', reports.run_report_view, name='reports-run'),
+
+    # Owner / Executive Dashboard endpoint (single-file dashboard.py)
+    path('api/dashboard/owner/', dashboard.owner_dashboard_view, name='dashboard-owner'),
+
+    # Immutable Activity & Audit Log endpoints (single-file activity_log.py)
+    path('api/activity-log/summary/', activity_log.activity_log_summary_view, name='activity-log-summary'),
+    path('api/activity-log/<int:log_id>/', activity_log.activity_log_detail_view, name='activity-log-detail'),
+    path('api/activity-log/', activity_log.activity_log_list_view, name='activity-log-list'),
 ]

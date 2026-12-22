@@ -1442,3 +1442,149 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* ==========================================================================
+   EXPLICIT COLOR MODE & ACCENT SYNC FOR COMMON CONTROLS
+   ========================================================================== */
+html[data-ui-mode="light"] {
+  --erp-bg-surface: #ffffff;
+  --erp-bg-input: #ffffff;
+  --erp-bg-muted: #f8fafc;
+  --erp-bg-hover: #f1f5f9;
+  --erp-text-main: #0f172a;
+  --erp-text-muted: #64748b;
+  --erp-border: #cbd5e1;
+  --erp-border-subtle: #e2e8f0;
+  --erp-shadow-dropdown: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
+}
+
+html[data-ui-mode="dark"] {
+  --erp-bg-surface: #151c2c;
+  --erp-bg-input: #0f1626;
+  --erp-bg-muted: #1c2538;
+  --erp-bg-hover: #243044;
+  --erp-text-main: #f1f5f9;
+  --erp-text-muted: #94a3b8;
+  --erp-border: #334155;
+  --erp-border-subtle: #243044;
+  --erp-shadow-dropdown: 0 14px 36px -6px rgba(0, 0, 0, 0.58);
+}
+
+html[data-ui-accent="blue"] {
+  --erp-border-focus: #2563eb;
+  --erp-ring-focus: rgba(37, 99, 235, 0.18);
+  --erp-bg-selected: rgba(37, 99, 235, 0.1);
+}
+html[data-ui-accent="emerald"] {
+  --erp-border-focus: #059669;
+  --erp-ring-focus: rgba(5, 150, 105, 0.18);
+  --erp-bg-selected: rgba(5, 150, 105, 0.1);
+}
+html[data-ui-accent="teal"] {
+  --erp-border-focus: #0d9488;
+  --erp-ring-focus: rgba(13, 148, 136, 0.18);
+  --erp-bg-selected: rgba(13, 148, 136, 0.1);
+}
+html[data-ui-accent="slate"] {
+  --erp-border-focus: #334155;
+  --erp-ring-focus: rgba(51, 65, 85, 0.18);
+  --erp-bg-selected: rgba(51, 65, 85, 0.1);
+}
+
+/* ==========================================================================
+   PHASE 4: MODERN ERP FORM CONTROLS, DROPDOWNS, BUTTONS & MODALS
+   (Classic controls stay 100% untouched unless data-ui-style="modern")
+   ========================================================================== */
+html[data-ui-style="modern"] {
+  --erp-radius: 11px;
+  --erp-shadow-dropdown: 0 24px 50px -12px rgba(15, 23, 42, 0.22), 0 6px 16px rgba(15, 23, 42, 0.08);
+}
+
+html[data-ui-style="modern"] .erp-control-wrap,
+html[data-ui-style="modern"] .erp-input,
+html[data-ui-style="modern"] .erp-textarea,
+html[data-ui-style="modern"] .erp-dropdown-trigger {
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--erp-bg-muted) 75%, var(--erp-bg-input));
+  border: 1.5px solid var(--erp-border-subtle);
+  transition: border-color 0.16s ease, box-shadow 0.18s ease, background-color 0.16s ease;
+}
+
+html[data-ui-style="modern"] .erp-readonly-cell {
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--erp-bg-muted) 85%, transparent);
+  border: 1px solid var(--erp-border-subtle);
+}
+
+html[data-ui-style="modern"] .erp-control-wrap:hover:not(.is-disabled),
+html[data-ui-style="modern"] .erp-dropdown-trigger:hover:not(:disabled) {
+  background: var(--erp-bg-input);
+  border-color: var(--erp-border);
+}
+
+html[data-ui-style="modern"] .erp-control-wrap:focus-within,
+html[data-ui-style="modern"] .erp-dropdown-trigger:focus-visible {
+  background: var(--erp-bg-input);
+  border-color: var(--erp-border-focus);
+  box-shadow: 0 0 0 4px var(--erp-ring-focus), 0 6px 14px -8px var(--erp-ring-focus);
+}
+
+html[data-ui-style="modern"] .erp-dropdown-menu,
+html[data-ui-style="modern"] .erp-action-menu {
+  border-radius: 14px;
+  padding: 7px;
+  border: 1px solid color-mix(in srgb, var(--erp-border-subtle) 85%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--erp-shadow-dropdown);
+}
+
+html[data-ui-style="modern"] .erp-dropdown-option,
+html[data-ui-style="modern"] .erp-action-menu-item {
+  border-radius: 9px;
+}
+
+html[data-ui-style="modern"] .erp-btn,
+html[data-ui-style="modern"] .erp-action-btn,
+html[data-ui-style="modern"] .erp-txn-btn {
+  border-radius: 11px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: transform 0.14s ease, box-shadow 0.18s ease, filter 0.15s ease;
+}
+
+html[data-ui-style="modern"] .erp-btn-primary,
+html[data-ui-style="modern"] .erp-action-btn-primary,
+html[data-ui-style="modern"] .erp-txn-btn {
+  background: linear-gradient(135deg, var(--erp-border-focus) 0%, color-mix(in srgb, var(--erp-border-focus) 72%, #8b5cf6) 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 8px 20px -8px var(--erp-border-focus), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+html[data-ui-style="modern"] .erp-btn-primary:hover:not(:disabled),
+html[data-ui-style="modern"] .erp-action-btn-primary:hover:not(:disabled),
+html[data-ui-style="modern"] .erp-txn-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 12px 24px -8px var(--erp-border-focus);
+}
+
+html[data-ui-style="modern"] .erp-modal-backdrop,
+html[data-ui-style="modern"] .erp-modal-overlay {
+  backdrop-filter: blur(8px) saturate(140%);
+  background: rgba(9, 14, 27, 0.42);
+}
+
+html[data-ui-style="modern"] .erp-modal-card,
+html[data-ui-style="modern"] .erp-modal-dialog {
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 36px 80px -20px rgba(9, 14, 27, 0.42);
+}
+
+html[data-ui-style="modern"] .erp-form-section {
+  border-radius: 15px;
+  border: 1px solid color-mix(in srgb, var(--erp-border-subtle) 85%, transparent);
+  background: color-mix(in srgb, var(--erp-bg-surface) 95%, transparent);
+  box-shadow: 0 4px 16px -8px rgba(15, 23, 42, 0.08);
+}

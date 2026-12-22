@@ -66,6 +66,11 @@
 .erp-sidebar {
   width: 240px;
   flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  align-self: flex-start;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--erp-sidebar-bg);
@@ -132,10 +137,20 @@
   flex-direction: column;
   gap: 3px;
   flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.erp-sidebar-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .erp-sidebar-footer {
-  margin-top: 16px;
+  flex-shrink: 0;
+  margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--erp-line);
   display: flex;
@@ -455,6 +470,9 @@
 
   .erp-sidebar {
     width: 100%;
+    position: static;
+    height: auto;
+    overflow: visible;
     border-right: none;
     border-bottom: 1px solid var(--erp-line);
     padding: 12px 16px;
@@ -468,6 +486,7 @@
   .erp-sidebar-nav {
     flex-direction: row;
     flex-wrap: wrap;
+    overflow-y: visible;
   }
 
   .erp-nav-item.active::before {
@@ -485,4 +504,716 @@
   .erp-tab-panel {
     padding: 16px;
   }
+}
+
+/* ==========================================================================
+   SETTINGS DRAWER & TRIGGERS (Shared by both Classic & Modern UI)
+   ========================================================================== */
+.erp-settings-trigger {
+  margin-bottom: 10px;
+  border: 1px solid var(--erp-line);
+  background: var(--erp-card-subtle);
+  width: 100%;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+
+.erp-ui-mode-chip {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: var(--erp-primary-soft);
+  color: var(--erp-primary-ink);
+}
+
+.erp-topbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.erp-topbar-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--erp-radius-sm);
+  border: 1px solid var(--erp-line);
+  background: var(--erp-card-bg);
+  color: var(--erp-ink-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.erp-topbar-settings-btn:hover {
+  border-color: var(--erp-primary);
+  color: var(--erp-primary-ink);
+  background: var(--erp-primary-soft);
+}
+
+.erp-settings-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.35);
+  backdrop-filter: blur(4px);
+  z-index: 4000;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.erp-settings-drawer {
+  width: 100%;
+  max-width: 390px;
+  height: 100%;
+  background: var(--erp-card-bg);
+  color: var(--erp-ink);
+  border-left: 1px solid var(--erp-line);
+  box-shadow: -12px 0 40px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+}
+
+.erp-settings-drawer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 20px 22px 16px;
+  border-bottom: 1px solid var(--erp-line);
+}
+
+.erp-settings-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--erp-ink);
+}
+
+.erp-settings-subtitle {
+  margin: 3px 0 0;
+  font-size: 0.8rem;
+  color: var(--erp-ink-muted);
+}
+
+.erp-settings-close {
+  border: 1px solid var(--erp-line);
+  background: var(--erp-card-subtle);
+  color: var(--erp-ink-secondary);
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.erp-settings-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.erp-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.erp-settings-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--erp-ink-muted);
+}
+
+.erp-style-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.erp-style-card {
+  text-align: left;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--erp-line);
+  background: var(--erp-card-subtle);
+  color: var(--erp-ink);
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.16s ease;
+}
+
+.erp-style-card:hover {
+  border-color: var(--erp-line-strong);
+}
+
+.erp-style-card.selected {
+  border-color: var(--erp-primary);
+  background: var(--erp-primary-soft);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}
+
+.erp-style-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--erp-primary-ink);
+  margin-bottom: 8px;
+}
+
+.erp-style-card-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.erp-style-card-desc {
+  font-size: 0.74rem;
+  color: var(--erp-ink-muted);
+  margin-top: 3px;
+  line-height: 1.35;
+}
+
+.erp-segmented-row {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--erp-card-subtle);
+  border: 1px solid var(--erp-line);
+}
+
+.erp-seg-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--erp-ink-secondary);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.erp-seg-btn.selected {
+  background: var(--erp-card-bg);
+  color: var(--erp-primary-ink);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+.erp-accent-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.erp-accent-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--erp-line);
+  background: var(--erp-card-subtle);
+  color: var(--erp-ink);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.erp-accent-swatch.selected {
+  border-color: var(--erp-primary);
+  background: var(--erp-primary-soft);
+  font-weight: 600;
+}
+
+.erp-accent-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.erp-settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 22px;
+  border-top: 1px solid var(--erp-line);
+  background: var(--erp-card-subtle);
+}
+
+.erp-settings-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: var(--erp-ink-muted);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.erp-settings-reset:hover {
+  color: var(--erp-ink);
+}
+
+.erp-settings-done {
+  padding: 8px 18px;
+  border-radius: 7px;
+  border: none;
+  background: var(--erp-primary);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   EXPLICIT COLOR MODE TOKENS (data-ui-mode="light" / "dark")
+   ========================================================================== */
+html[data-ui-mode="light"] {
+  color-scheme: light;
+  --erp-shell-bg: #f4f6f9;
+  --erp-sidebar-bg: #ffffff;
+  --erp-topbar-bg: #ffffff;
+  --erp-card-bg: #ffffff;
+  --erp-card-subtle: #f8fafc;
+  --erp-ink: #0f172a;
+  --erp-ink-secondary: #475569;
+  --erp-ink-muted: #64748b;
+  --erp-line: #e2e8f0;
+  --erp-line-strong: #cbd5e1;
+  --erp-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --erp-shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+html[data-ui-mode="dark"] {
+  color-scheme: dark;
+  --erp-shell-bg: #0b1020;
+  --erp-sidebar-bg: #111827;
+  --erp-topbar-bg: #111827;
+  --erp-card-bg: #151c2c;
+  --erp-card-subtle: #1c2538;
+  --erp-ink: #f1f5f9;
+  --erp-ink-secondary: #cbd5e1;
+  --erp-ink-muted: #94a3b8;
+  --erp-line: #243044;
+  --erp-line-strong: #334155;
+  --erp-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --erp-shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* ==========================================================================
+   BRAND ACCENT PALETTES (data-ui-accent)
+   ========================================================================== */
+html[data-ui-accent="blue"] {
+  --erp-primary: #2563eb;
+  --erp-primary-soft: rgba(37, 99, 235, 0.11);
+  --erp-primary-ink: #1d4ed8;
+}
+html[data-ui-accent="emerald"] {
+  --erp-primary: #059669;
+  --erp-primary-soft: rgba(5, 150, 105, 0.11);
+  --erp-primary-ink: #047857;
+}
+html[data-ui-accent="teal"] {
+  --erp-primary: #0d9488;
+  --erp-primary-soft: rgba(13, 148, 136, 0.11);
+  --erp-primary-ink: #0f766e;
+}
+html[data-ui-accent="slate"] {
+  --erp-primary: #334155;
+  --erp-primary-soft: rgba(51, 65, 85, 0.12);
+  --erp-primary-ink: #1e293b;
+}
+html[data-ui-mode="dark"][data-ui-accent="blue"] { --erp-primary-ink: #93c5fd; }
+html[data-ui-mode="dark"][data-ui-accent="emerald"] { --erp-primary-ink: #6ee7b7; }
+html[data-ui-mode="dark"][data-ui-accent="teal"] { --erp-primary-ink: #5eead4; }
+html[data-ui-mode="dark"][data-ui-accent="slate"] { --erp-primary: #64748b; --erp-primary-ink: #cbd5e1; }
+
+/* ==========================================================================
+   MODERN ERP UI — Next-Gen SaaS Aesthetic (Classic stays 100% untouched!)
+   Floating midnight-slate rail, ambient aurora canvas, frosted glass topbar,
+   luminous accent-gradient active pills, editorial borderless tables.
+   ========================================================================== */
+html[data-ui-style="modern"] {
+  --erp-shell-bg: #eef2f9;
+  --erp-radius-sm: 12px;
+  --erp-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --erp-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 14px 36px -12px rgba(15, 23, 42, 0.11);
+}
+
+html[data-ui-style="modern"][data-ui-mode="dark"] {
+  --erp-shell-bg: #050914;
+  --erp-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45), 0 18px 42px -12px rgba(0, 0, 0, 0.65);
+}
+
+/* Ambient aurora mesh canvas behind workspace */
+html[data-ui-style="modern"] .erp-shell {
+  background:
+    radial-gradient(900px 420px at 14% -4%, color-mix(in srgb, var(--erp-primary) 13%, transparent), transparent 62%),
+    radial-gradient(760px 380px at 96% 6%, rgba(14, 165, 233, 0.10), transparent 60%),
+    radial-gradient(700px 420px at 65% 100%, rgba(139, 92, 246, 0.07), transparent 60%),
+    var(--erp-shell-bg);
+}
+
+html[data-ui-style="modern"][data-ui-mode="dark"] .erp-shell {
+  background:
+    radial-gradient(900px 460px at 12% -6%, color-mix(in srgb, var(--erp-primary) 24%, transparent), transparent 62%),
+    radial-gradient(720px 380px at 95% 4%, rgba(14, 165, 233, 0.14), transparent 60%),
+    var(--erp-shell-bg);
+}
+
+/* Floating Frosted-Glass Sidebar Rail (adapts cleanly to Light & Dark mode!) */
+html[data-ui-style="modern"] .erp-sidebar {
+  width: 248px;
+  margin: 12px 0 12px 12px;
+  height: calc(100svh - 24px);
+  top: 12px;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, #ffffff 78%, var(--erp-line));
+  background: color-mix(in srgb, var(--erp-sidebar-bg) 82%, transparent);
+  backdrop-filter: blur(20px) saturate(165%);
+  color: var(--erp-ink);
+  box-shadow:
+    0 16px 40px -22px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  padding: 16px 12px 12px;
+}
+
+html[data-ui-style="modern"][data-ui-mode="dark"] .erp-sidebar {
+  border-color: rgba(255, 255, 255, 0.08);
+  background:
+    radial-gradient(280px 200px at 0% 0%, color-mix(in srgb, var(--erp-primary) 22%, transparent), transparent 70%),
+    color-mix(in srgb, #0d1426 88%, transparent);
+  box-shadow:
+    0 24px 50px -20px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html[data-ui-style="modern"] .erp-brand {
+  border-bottom-color: color-mix(in srgb, var(--erp-line) 75%, transparent);
+  padding: 2px 6px 12px;
+  margin-bottom: 10px;
+}
+
+html[data-ui-style="modern"] .erp-brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--erp-primary) 0%, #8b5cf6 100%);
+  box-shadow:
+    0 8px 18px -6px color-mix(in srgb, var(--erp-primary) 72%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+html[data-ui-style="modern"] .erp-brand-title {
+  color: var(--erp-ink);
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+}
+
+html[data-ui-style="modern"] .erp-brand-subtitle {
+  color: var(--erp-ink-muted);
+}
+
+html[data-ui-style="modern"] .erp-nav-section-label {
+  color: var(--erp-ink-muted);
+  letter-spacing: 0.09em;
+  font-size: 0.64rem;
+  padding: 0 10px 5px;
+}
+
+html[data-ui-style="modern"] .erp-nav-item {
+  border-radius: 10px;
+  padding: 7px 11px;
+  margin-bottom: 1px;
+  font-size: 0.85rem;
+  color: var(--erp-ink-secondary);
+  font-weight: 500;
+  transition: transform 0.14s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+html[data-ui-style="modern"] .erp-nav-item:hover {
+  background: var(--erp-primary-soft);
+  color: var(--erp-primary-ink);
+  transform: translateX(2px);
+}
+
+html[data-ui-style="modern"] .erp-nav-item.active {
+  background: linear-gradient(135deg, var(--erp-primary) 0%, color-mix(in srgb, var(--erp-primary) 72%, #8b5cf6) 100%);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow:
+    0 8px 18px -6px color-mix(in srgb, var(--erp-primary) 75%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+html[data-ui-style="modern"] .erp-nav-item.active::before {
+  display: none;
+}
+
+html[data-ui-style="modern"] .erp-sidebar-footer {
+  border-top-color: color-mix(in srgb, var(--erp-line) 75%, transparent);
+  margin-top: 10px;
+  padding-top: 10px;
+  gap: 6px;
+}
+
+html[data-ui-style="modern"] .erp-settings-trigger {
+  background: color-mix(in srgb, var(--erp-card-subtle) 90%, transparent);
+  border-color: var(--erp-line);
+  color: var(--erp-ink-secondary);
+  margin-bottom: 2px;
+}
+
+html[data-ui-style="modern"] .erp-settings-trigger:hover {
+  background: var(--erp-primary-soft);
+  border-color: color-mix(in srgb, var(--erp-primary) 30%, transparent);
+  color: var(--erp-primary-ink);
+}
+
+html[data-ui-style="modern"] .erp-ui-mode-chip {
+  background: linear-gradient(135deg, var(--erp-primary), #8b5cf6);
+  color: #ffffff;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--erp-primary) 45%, transparent);
+}
+
+html[data-ui-style="modern"] .erp-sidebar-company {
+  color: var(--erp-ink-muted);
+}
+
+html[data-ui-style="modern"] .erp-sidebar-user {
+  background: color-mix(in srgb, var(--erp-card-subtle) 92%, transparent);
+  border: 1px solid var(--erp-line);
+  border-radius: 12px;
+}
+
+html[data-ui-style="modern"] .erp-sidebar-user-name {
+  color: var(--erp-ink);
+}
+
+html[data-ui-style="modern"] .erp-sidebar-user-role {
+  color: var(--erp-ink-muted);
+}
+
+html[data-ui-style="modern"] .erp-sidebar-logout {
+  color: var(--erp-ink-secondary);
+  background: var(--erp-card-bg);
+  border-color: var(--erp-line);
+  border-radius: 9px;
+}
+
+html[data-ui-style="modern"] .erp-sidebar-logout:hover {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+/* Floating Frosted Glass Topbar Pill */
+html[data-ui-style="modern"] .erp-topbar {
+  position: sticky;
+  top: 12px;
+  z-index: 50;
+  margin: 12px 20px 0;
+  padding: 0 18px;
+  height: 54px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--erp-topbar-bg) 74%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid color-mix(in srgb, #ffffff 65%, var(--erp-line));
+  box-shadow: 0 10px 30px -16px rgba(15, 23, 42, 0.2);
+}
+
+html[data-ui-style="modern"][data-ui-mode="dark"] .erp-topbar {
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 14px 36px -16px rgba(0, 0, 0, 0.65);
+}
+
+html[data-ui-style="modern"] .erp-topbar-settings-btn {
+  border-radius: 999px;
+  padding: 7px 14px;
+  background: linear-gradient(135deg, var(--erp-primary-soft), rgba(139, 92, 246, 0.12));
+  border-color: color-mix(in srgb, var(--erp-primary) 28%, transparent);
+  color: var(--erp-primary-ink);
+}
+
+html[data-ui-style="modern"] .erp-content-area {
+  padding: 20px 24px 36px;
+}
+
+/* Dramatic Modern Typography, Elevated Glass Cards & Gradient Pill Tabs */
+html[data-ui-style="modern"] .erp-module-title {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  background: linear-gradient(135deg, var(--erp-ink) 40%, var(--erp-primary-ink) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+html[data-ui-style="modern"] .erp-module-subtitle {
+  font-size: 0.9rem;
+  color: var(--erp-ink-muted);
+}
+
+html[data-ui-style="modern"] .erp-module-card {
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, #ffffff 70%, var(--erp-line));
+  background: color-mix(in srgb, var(--erp-card-bg) 92%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--erp-shadow-sm);
+  overflow: hidden;
+}
+
+html[data-ui-style="modern"][data-ui-mode="dark"] .erp-module-card {
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+html[data-ui-style="modern"] .erp-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 16px;
+  background: color-mix(in srgb, var(--erp-card-subtle) 85%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--erp-line) 75%, transparent);
+}
+
+html[data-ui-style="modern"] .erp-tab-btn {
+  border-radius: 999px;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--erp-ink-secondary);
+  font-size: 0.83rem;
+  font-weight: 500;
+  transition: all 0.16s ease;
+}
+
+html[data-ui-style="modern"] .erp-tab-btn:hover {
+  background: color-mix(in srgb, var(--erp-card-bg) 90%, transparent);
+  color: var(--erp-ink);
+  border-color: var(--erp-line);
+}
+
+html[data-ui-style="modern"] .erp-tab-btn.active,
+html[data-ui-style="modern"] .erp-tab-btn.is-active {
+  background: linear-gradient(135deg, var(--erp-primary) 0%, color-mix(in srgb, var(--erp-primary) 72%, #8b5cf6) 100%);
+  color: #ffffff;
+  font-weight: 600;
+  border-color: transparent;
+  box-shadow: 0 8px 18px -6px color-mix(in srgb, var(--erp-primary) 70%, transparent);
+}
+
+html[data-ui-style="modern"] .erp-tab-btn.active::after,
+html[data-ui-style="modern"] .erp-tab-btn.is-active::after {
+  display: none;
+}
+
+/* Modern Borderless Editorial Tables & Pill Badges */
+html[data-ui-style="modern"] table {
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-ui-style="modern"] table thead tr {
+  background: color-mix(in srgb, var(--erp-card-subtle) 90%, transparent) !important;
+}
+
+html[data-ui-style="modern"] table thead th {
+  text-transform: uppercase;
+  font-size: 0.68rem !important;
+  letter-spacing: 0.08em;
+  font-weight: 700 !important;
+  color: var(--erp-ink-muted) !important;
+  padding-top: 13px !important;
+  padding-bottom: 13px !important;
+  border-bottom: 1px solid var(--erp-line) !important;
+}
+
+html[data-ui-style="modern"] table tbody td {
+  padding-top: 12px !important;
+  padding-bottom: 12px !important;
+}
+
+html[data-ui-style="modern"] table tbody tr {
+  transition: background-color 0.14s ease, transform 0.14s ease;
+}
+
+html[data-ui-style="modern"] table tbody tr:hover {
+  background: color-mix(in srgb, var(--erp-primary-soft) 72%, transparent);
+}
+
+html[data-ui-style="modern"] .erp-status-badge {
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.05);
+}
+
+html[data-ui-style="modern"] .erp-empty-workspace {
+  border-radius: 16px;
+  border-style: dashed;
+  background: color-mix(in srgb, var(--erp-card-subtle) 70%, transparent);
+}
+
+/* Mobile fallback for floating sidebar & topbar */
+@media (max-width: 768px) {
+  html[data-ui-style="modern"] .erp-sidebar {
+    width: auto;
+    margin: 8px 8px 0;
+    height: auto;
+    border-radius: 16px;
+  }
+
+  html[data-ui-style="modern"] .erp-topbar {
+    margin: 8px;
+    top: 8px;
+  }
+}
+
+/* Compact vs Comfortable Density */
+html[data-ui-density="compact"] .erp-content-area {
+  padding: 14px 18px;
+}
+
+html[data-ui-density="compact"] .erp-tab-panel {
+  padding: 14px 16px;
+}
+
+html[data-ui-density="compact"] .erp-nav-item {
+  padding: 6px 10px;
+  font-size: 0.82rem;
+}
+
+html[data-ui-density="compact"] table th,
+html[data-ui-density="compact"] table td {
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+  font-size: 0.79rem;
 }

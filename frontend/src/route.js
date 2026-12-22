@@ -1,9 +1,11 @@
+import Dashboard from './main/dashboard.jsx';
 import Sales from './main/sales.jsx';
 import Purchase from './main/purchase.jsx';
 import Inventory from './main/inventory.jsx';
 import Manufacturing from './main/manufacturing.jsx';
 import Hrm from './main/hrm.jsx';
 import Accounts from './main/accounts.jsx';
+import Reports from './main/reports.jsx';
 import Customer from './main/customer.jsx';
 import Supplier from './main/supplier.jsx';
 import UsersPage from './main/users.jsx';
@@ -12,6 +14,11 @@ import UsersPage from './main/users.jsx';
  * Central protected workspace route registry.
  */
 export const routes = [
+  {
+    path: '/dashboard',
+    name: 'Dashboard',
+    component: Dashboard,
+  },
   {
     path: '/sales',
     name: 'Sales',
@@ -41,6 +48,11 @@ export const routes = [
     path: '/accounts',
     name: 'Accounts',
     component: Accounts,
+  },
+  {
+    path: '/reports',
+    name: 'Reports',
+    component: Reports,
   },
   {
     path: '/customer',
