@@ -38,7 +38,7 @@ async function putInventory(endpoint, payload) {
 
 async function getInventoryList(endpoint, params = {}) {
   try {
-    const res = await api.get(endpoint, { params });
+    const res = await api.get(endpoint, { params: { all: '1', ...params } });
     return { ok: true, data: res.data?.results || [], error: null };
   } catch (err) {
     return { ok: false, data: [], error: extractError(err) };

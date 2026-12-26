@@ -793,20 +793,39 @@ def _amend_transfer(old_doc_no: str, payload: dict) -> dict:
 # ============================================================================
 # 5. READ HELPERS & DRF API VIEWS
 # ============================================================================
-def _list_docs(table_name: str) -> list[dict]:
+def _list_docs(table_name: str, params=None) -> dict:
+    import pagination
     ensure_inventory_tables()
     details_table, _, _ = _ALLOWED_DOC_TABLES[table_name]
+    limit, offset = pagination.parse_pagination(params, allow_all=True)
+    clauses, args = [], []
+    st = pagination.clean_status(params)
+    if st:
+        clauses.append("m.status = %s")
+        args.append(st)
+    q = pagination.clean_search(params)
+    if q:
+        like = pagination.make_like(q)
+        clauses.append("m.doc_no LIKE %s")
+        args.append(like)
+    where_sql = pagination.build_where(clauses)
     with connection.cursor() as cursor:
+        cursor.execute(f"SELECT COUNT(*) FROM {table_name} m {where_sql}", args)
+        total = int((cursor.fetchone() or [0])[0] or 0)
         cursor.execute(
             f"""
             SELECT m.*, COUNT(d.id) AS details_count
             FROM {table_name} m
             LEFT JOIN {details_table} d ON d.parent_id = m.id
+            {where_sql}
             GROUP BY m.id
-            ORDER BY m.id DESC LIMIT 200
-            """
+            ORDER BY m.id DESC
+            LIMIT %s OFFSET %s
+            """,
+            args + [limit, offset],
         )
-        return _rows_to_dicts(cursor)
+        rows = _rows_to_dicts(cursor)
+    return pagination.paginated_envelope(rows, total, limit, offset)
 
 
 def _get_doc(table_name: str, doc_no: str) -> dict | None:
@@ -840,18 +859,42 @@ def items_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_item(request.data or {}), http_status.HTTP_201_CREATED)
     def _list():
+        import pagination
         ensure_inventory_tables()
+        p = request.query_params
+        limit, offset = pagination.parse_pagination(p, allow_all=True)
+        clauses, args = [], []
+        q = pagination.clean_search(p)
+        if q:
+            like = pagination.make_like(q)
+            clauses.append("(i.item_code LIKE %s OR i.item_name LIKE %s OR i.item_group LIKE %s)")
+            args.extend([like, like, like])
+        if p.get("item_group") and p.get("item_group") != "All":
+            clauses.append("i.item_group = %s")
+            args.append(p.get("item_group"))
+        st = pagination.clean_status(p)
+        if st == "Active":
+            clauses.append("i.disabled = 0")
+        elif st == "Disabled":
+            clauses.append("i.disabled = 1")
+        where_sql = pagination.build_where(clauses)
         with connection.cursor() as cursor:
+            cursor.execute(f"SELECT COUNT(*) FROM inventory_item i {where_sql}", args)
+            total = int((cursor.fetchone() or [0])[0] or 0)
             cursor.execute(
-                """
+                f"""
                 SELECT i.*, COALESCE(SUM(b.actual_qty), 0) AS total_stock
                 FROM inventory_item i
                 LEFT JOIN stock_bin b ON b.item_code = i.item_code
+                {where_sql}
                 GROUP BY i.id
                 ORDER BY i.id DESC
-                """
+                LIMIT %s OFFSET %s
+                """,
+                args + [limit, offset],
             )
-            return {"results": _rows_to_dicts(cursor)}
+            rows = _rows_to_dicts(cursor)
+        return pagination.paginated_envelope(rows, total, limit, offset)
     return _wrap(_list)
 
 
@@ -877,7 +920,7 @@ def item_detail_view(request, item_code: str):
 def adjustments_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_adjustment(request.data or {}), http_status.HTTP_201_CREATED)
-    return _wrap(lambda: {"results": _list_docs("inventory_adjustment")})
+    return _wrap(lambda: _list_docs("inventory_adjustment", request.query_params))
 
 @api_view(["GET", "PUT"])
 def adjustment_detail_view(request, doc_no: str):
@@ -898,7 +941,7 @@ def adjustment_amend_view(request, doc_no: str):
 def disposals_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_disposal(request.data or {}), http_status.HTTP_201_CREATED)
-    return _wrap(lambda: {"results": _list_docs("inventory_disposal")})
+    return _wrap(lambda: _list_docs("inventory_disposal", request.query_params))
 
 @api_view(["GET", "PUT"])
 def disposal_detail_view(request, doc_no: str):
@@ -919,7 +962,7 @@ def disposal_amend_view(request, doc_no: str):
 def transfers_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_transfer(request.data or {}), http_status.HTTP_201_CREATED)
-    return _wrap(lambda: {"results": _list_docs("inventory_transfer")})
+    return _wrap(lambda: _list_docs("inventory_transfer", request.query_params))
 
 @api_view(["GET", "PUT"])
 def transfer_detail_view(request, doc_no: str):
@@ -938,16 +981,18 @@ def transfer_amend_view(request, doc_no: str):
 
 @api_view(["GET"])
 def stock_moves_view(request):
+    import pagination
     p = request.query_params
-    return _wrap(lambda: {
-        "results": stock_moves.list_stock_moves(
-            item_code=p.get("item_code", ""),
-            warehouse=p.get("warehouse", ""),
-            voucher_type=p.get("voucher_type", ""),
-            voucher_no=p.get("voucher_no", ""),
-            limit=p.get("limit", 300),
-        )
-    })
+    limit, offset = pagination.parse_pagination(p, allow_all=True)
+    return _wrap(lambda: stock_moves.list_stock_moves_paginated(
+        item_code=p.get("item_code", ""),
+        warehouse=p.get("warehouse", ""),
+        voucher_type=p.get("voucher_type", ""),
+        voucher_no=p.get("voucher_no", ""),
+        search=pagination.clean_search(p),
+        limit=limit,
+        offset=offset,
+    ))
 
 
 @api_view(["GET"])

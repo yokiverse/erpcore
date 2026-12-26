@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, Pencil, CheckCircle2 } from 'lucide-react';
 import { Modal, FormSection, ReadOnlyCell, TotalsSummary, ActionButton, RevisionHistoryBar } from '../../components/commonItems.tsx';
 import { fetchSalarySlipDetail, markSalarySlipPaid } from '../../components/hrm.js';
+import { usePermissions } from '../../components/permissions.js';
 import { formatMoney, getMonthName } from '../hrmConstants.js';
 
 export default function ViewSalarySlip({ docNo, onClose, onEdit, onSelectDoc, onUpdated }) {
+  const { canEdit } = usePermissions();
+  const canEditDoc = canEdit('hrm.payroll');
   const [doc, setDoc] = useState(null);
   const [loading, setLoading] = useState(Boolean(docNo));
   const [paying, setPaying] = useState(false);
@@ -41,7 +44,7 @@ export default function ViewSalarySlip({ docNo, onClose, onEdit, onSelectDoc, on
       footer={
         <div className="erp-modal-footer-split">
           <div className="erp-modal-footer-group">
-            {doc && doc.status === 'Submitted' && (
+            {canEditDoc && doc && doc.status === 'Submitted' && (
               <ActionButton size="sm" variant="primary" icon={<CheckCircle2 size={14} />} label="Mark as Paid" loading={paying} onClick={handleMarkPaid} />
             )}
           </div>

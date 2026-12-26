@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   LayoutDashboard,
   UserPlus,
@@ -8,6 +8,7 @@ import {
   Users,
   Settings2,
 } from 'lucide-react';
+import { usePermissions } from '../components/permissions.js';
 import TabCrmDashboard from '../customer/tab_forms/Tab_CRM_Dashboard.jsx';
 import TabLead from '../customer/tab_forms/Tab_Lead.jsx';
 import TabOpportunity from '../customer/tab_forms/Tab_Opportunity.jsx';
@@ -24,19 +25,34 @@ import ViewOpportunity from '../customer/view_forms/View_Opportunity.jsx';
 import ViewQuotation from '../customer/view_forms/View_Quotation.jsx';
 
 const CRM_TABS = [
-  { id: 'pipeline', label: 'Pipeline', Icon: LayoutDashboard },
-  { id: 'leads', label: 'Leads', Icon: UserPlus },
-  { id: 'opportunities', label: 'Opportunities', Icon: TrendingUp },
-  { id: 'quotations', label: 'Quotations', Icon: FileText },
-  { id: 'activities', label: 'Activities', Icon: PhoneCall },
-  { id: 'customers', label: 'Customers', Icon: Users },
-  { id: 'setup', label: 'Setup', Icon: Settings2 },
+  { id: 'pipeline', label: 'Pipeline', resourceKey: 'crm.pipeline', Icon: LayoutDashboard },
+  { id: 'leads', label: 'Leads', resourceKey: 'crm.leads', Icon: UserPlus },
+  { id: 'opportunities', label: 'Opportunities', resourceKey: 'crm.opportunities', Icon: TrendingUp },
+  { id: 'quotations', label: 'Quotations', resourceKey: 'crm.quotations', Icon: FileText },
+  { id: 'activities', label: 'Activities', resourceKey: 'crm.activities', Icon: PhoneCall },
+  { id: 'customers', label: 'Customers', resourceKey: 'crm.customers', Icon: Users },
+  { id: 'setup', label: 'Setup', resourceKey: 'crm.setup', Icon: Settings2 },
 ];
 
 export function Customer({ defaultTab = 'pipeline' }) {
+  const { canRead, canCreate, canEdit } = usePermissions();
+  const canEditLead = canEdit('crm.leads');
+  const canEditOpp = canEdit('crm.opportunities');
+  const canEditQuote = canEdit('crm.quotations');
+  const canCreateOpp = canCreate('crm.opportunities');
+  const canCreateQuote = canCreate('crm.quotations');
+  const canCreateAct = canCreate('crm.activities');
+  const visibleTabs = useMemo(
+    () => CRM_TABS.filter((t) => canRead(t.resourceKey)),
+    [canRead]
+  );
+
   const [activeTabId, setActiveTabId] = useState(
     CRM_TABS.some((t) => t.id === defaultTab) ? defaultTab : 'pipeline'
   );
+  const effectiveTabId = visibleTabs.some((t) => t.id === activeTabId)
+    ? activeTabId
+    : visibleTabs[0]?.id || '';
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Full-panel create/edit states
@@ -142,8 +158,8 @@ export function Customer({ defaultTab = 'pipeline' }) {
       ) : (
         <div className="erp-module-card">
           <div role="tablist" aria-label="CRM Tabs" className="erp-tabs-bar">
-            {CRM_TABS.map((tab) => {
-              const isActive = tab.id === activeTabId;
+            {visibleTabs.map((tab) => {
+              const isActive = tab.id === effectiveTabId;
               const Icon = tab.Icon;
               return (
                 <button
@@ -165,11 +181,11 @@ export function Customer({ defaultTab = 'pipeline' }) {
 
           <div
             role="tabpanel"
-            id={`crm-panel-${activeTabId}`}
-            aria-labelledby={`crm-tab-${activeTabId}`}
+            id={`crm-panel-${effectiveTabId}`}
+            aria-labelledby={`crm-tab-${effectiveTabId}`}
             style={{ padding: '20px' }}
           >
-            {activeTabId === 'pipeline' && (
+            {effectiveTabId === 'pipeline' && (
               <TabCrmDashboard
                 refreshKey={refreshKey}
                 onNewLead={() => setLeadForm({ editDocNo: null })}
@@ -178,7 +194,7 @@ export function Customer({ defaultTab = 'pipeline' }) {
                 onGoTab={(t) => setActiveTabId(t)}
               />
             )}
-            {activeTabId === 'leads' && (
+            {effectiveTabId === 'leads' && (
               <TabLead
                 refreshKey={refreshKey}
                 onCreate={() => setLeadForm({ editDocNo: null })}
@@ -187,7 +203,7 @@ export function Customer({ defaultTab = 'pipeline' }) {
                 onMakeOpportunity={openOppFromLead}
               />
             )}
-            {activeTabId === 'opportunities' && (
+            {effectiveTabId === 'opportunities' && (
               <TabOpportunity
                 refreshKey={refreshKey}
                 onCreate={() => setOppForm({ editDocNo: null, prefillLead: null })}
@@ -196,7 +212,7 @@ export function Customer({ defaultTab = 'pipeline' }) {
                 onMakeQuotation={openQuoteFromOpp}
               />
             )}
-            {activeTabId === 'quotations' && (
+            {effectiveTabId === 'quotations' && (
               <TabQuotation
                 refreshKey={refreshKey}
                 onCreate={() => setQuoteForm({ editDocNo: null, isAmend: false, prefill: null })}
@@ -204,14 +220,17 @@ export function Customer({ defaultTab = 'pipeline' }) {
                 onEdit={(docNo) => setQuoteForm({ editDocNo: docNo, isAmend: false, prefill: null })}
               />
             )}
-            {activeTabId === 'activities' && (
+            {effectiveTabId === 'activities' && (
               <TabCrmActivities
                 refreshKey={refreshKey}
                 onCreateActivity={() => setActivityModal({ refType: 'Lead', refNo: '', refName: '' })}
               />
             )}
-            {activeTabId === 'customers' && <TabCustomer />}
-            {activeTabId === 'setup' && <TabCrmSetup />}
+            {effectiveTabId === 'customers' && <TabCustomer />}
+            {effectiveTabId === 'setup' && <TabCrmSetup />}
+            {!effectiveTabId && (
+              <div className="erp-empty-workspace">No CRM & Customers tabs are accessible for your account.</div>
+            )}
           </div>
         </div>
       )}
@@ -221,10 +240,10 @@ export function Customer({ defaultTab = 'pipeline' }) {
           docNo={viewLead}
           onClose={() => setViewLead(null)}
           onChanged={bump}
-          onEdit={(docNo) => { setViewLead(null); setLeadForm({ editDocNo: docNo }); }}
-          onMakeOpportunity={openOppFromLead}
-          onMakeQuotation={openQuoteFromLead}
-          onLogActivity={(refType, refNo, refName) => setActivityModal({ refType, refNo, refName })}
+          onEdit={canEditLead ? (docNo) => { setViewLead(null); setLeadForm({ editDocNo: docNo }); } : undefined}
+          onMakeOpportunity={canCreateOpp ? openOppFromLead : undefined}
+          onMakeQuotation={canCreateQuote ? openQuoteFromLead : undefined}
+          onLogActivity={canCreateAct ? (refType, refNo, refName) => setActivityModal({ refType, refNo, refName }) : undefined}
         />
       )}
 
@@ -233,9 +252,9 @@ export function Customer({ defaultTab = 'pipeline' }) {
           docNo={viewOpp}
           onClose={() => setViewOpp(null)}
           onChanged={bump}
-          onEdit={(docNo) => { setViewOpp(null); setOppForm({ editDocNo: docNo, prefillLead: null }); }}
-          onMakeQuotation={openQuoteFromOpp}
-          onLogActivity={(refType, refNo, refName) => setActivityModal({ refType, refNo, refName })}
+          onEdit={canEditOpp ? (docNo) => { setViewOpp(null); setOppForm({ editDocNo: docNo, prefillLead: null }); } : undefined}
+          onMakeQuotation={canCreateQuote ? openQuoteFromOpp : undefined}
+          onLogActivity={canCreateAct ? (refType, refNo, refName) => setActivityModal({ refType, refNo, refName }) : undefined}
         />
       )}
 
@@ -244,8 +263,8 @@ export function Customer({ defaultTab = 'pipeline' }) {
           docNo={viewQuote}
           onClose={() => setViewQuote(null)}
           onChanged={bump}
-          onEdit={(docNo) => { setViewQuote(null); setQuoteForm({ editDocNo: docNo, isAmend: false, prefill: null }); }}
-          onAmend={(docNo) => { setViewQuote(null); setQuoteForm({ editDocNo: docNo, isAmend: true, prefill: null }); }}
+          onEdit={canEditQuote ? (docNo) => { setViewQuote(null); setQuoteForm({ editDocNo: docNo, isAmend: false, prefill: null }); } : undefined}
+          onAmend={canEditQuote ? (docNo) => { setViewQuote(null); setQuoteForm({ editDocNo: docNo, isAmend: true, prefill: null }); } : undefined}
         />
       )}
 

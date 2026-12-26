@@ -78,14 +78,16 @@ export async function fetchCompanyUsers() {
   }
 }
 
-export async function createCompanyUser({ fullName, email, password, role = 'User' }) {
+export async function createCompanyUser({ fullName, email, password, role = 'User', preset = '' }) {
   try {
-    const res = await apiClient.post('/company/users/', {
+    const payload = {
       full_name: fullName,
       email,
       password,
       role,
-    });
+    };
+    if (preset) payload.preset = preset;
+    const res = await apiClient.post('/company/users/', payload);
     return { ok: true, data: res.data, error: null };
   } catch (err) {
     return { ok: false, data: null, error: extractError(err) };

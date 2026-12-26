@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   BookOpen,
   FileSpreadsheet,
@@ -7,6 +7,7 @@ import {
   BarChart3,
   Settings2,
 } from 'lucide-react';
+import { usePermissions } from '../components/permissions.js';
 import TabGeneralLedger from '../accounts/tab_forms/Tab_General_Ledger.jsx';
 import TabJournalEntry from '../accounts/tab_forms/Tab_Journal_Entry.jsx';
 import TabBanking from '../accounts/tab_forms/Tab_Banking.jsx';
@@ -19,18 +20,29 @@ import ViewJournalEntry from '../accounts/view_forms/View_Journal_Entry.jsx';
 import ViewBankTransaction from '../accounts/view_forms/View_Bank_Transaction.jsx';
 
 const ACCOUNTS_TABS = [
-  { id: 'gl', label: 'General Ledger', Icon: BookOpen },
-  { id: 'journal', label: 'Journal Entry', Icon: FileSpreadsheet },
-  { id: 'banking', label: 'Banking', Icon: Landmark },
-  { id: 'coa', label: 'Chart of Accounts', Icon: GitBranch },
-  { id: 'reports', label: 'Reports', Icon: BarChart3 },
-  { id: 'setup', label: 'Setup', Icon: Settings2 },
+  { id: 'gl', label: 'General Ledger', resourceKey: 'accounts.gl', Icon: BookOpen },
+  { id: 'journal', label: 'Journal Entry', resourceKey: 'accounts.journal', Icon: FileSpreadsheet },
+  { id: 'banking', label: 'Banking', resourceKey: 'accounts.banking', Icon: Landmark },
+  { id: 'coa', label: 'Chart of Accounts', resourceKey: 'accounts.coa', Icon: GitBranch },
+  { id: 'reports', label: 'Reports', resourceKey: 'accounts.reports', Icon: BarChart3 },
+  { id: 'setup', label: 'Setup', resourceKey: 'accounts.setup', Icon: Settings2 },
 ];
 
 export function Accounts({ defaultTab = 'gl' }) {
+  const { canRead, canEdit } = usePermissions();
+  const canEditJv = canEdit('accounts.journal');
+  const canEditBank = canEdit('accounts.banking');
+  const visibleTabs = useMemo(
+    () => ACCOUNTS_TABS.filter((t) => canRead(t.resourceKey)),
+    [canRead]
+  );
+
   const [activeTabId, setActiveTabId] = useState(
     ACCOUNTS_TABS.some((t) => t.id === defaultTab) ? defaultTab : 'gl'
   );
+  const effectiveTabId = visibleTabs.some((t) => t.id === activeTabId)
+    ? activeTabId
+    : visibleTabs[0]?.id || '';
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Full-panel create/edit/revise states
@@ -81,8 +93,8 @@ export function Accounts({ defaultTab = 'gl' }) {
       ) : (
         <div className="erp-module-card">
           <div role="tablist" aria-label="Accounts Tabs" className="erp-tabs-bar">
-            {ACCOUNTS_TABS.map((tab) => {
-              const isActive = tab.id === activeTabId;
+            {visibleTabs.map((tab) => {
+              const isActive = tab.id === effectiveTabId;
               const Icon = tab.Icon;
               return (
                 <button
@@ -104,12 +116,12 @@ export function Accounts({ defaultTab = 'gl' }) {
 
           <div
             role="tabpanel"
-            id={`accounts-panel-${activeTabId}`}
-            aria-labelledby={`accounts-tab-${activeTabId}`}
+            id={`accounts-panel-${effectiveTabId}`}
+            aria-labelledby={`accounts-tab-${effectiveTabId}`}
             style={{ padding: '20px' }}
           >
-            {activeTabId === 'gl' && <TabGeneralLedger key={`gl-${refreshKey}`} />}
-            {activeTabId === 'journal' && (
+            {effectiveTabId === 'gl' && <TabGeneralLedger key={`gl-${refreshKey}`} />}
+            {effectiveTabId === 'journal' && (
               <TabJournalEntry
                 refreshKey={refreshKey}
                 onCreate={() => setJvForm({ editDocNo: null, isAmend: false })}
@@ -118,7 +130,7 @@ export function Accounts({ defaultTab = 'gl' }) {
                 onAmend={(docNo) => setJvForm({ editDocNo: docNo, isAmend: true })}
               />
             )}
-            {activeTabId === 'banking' && (
+            {effectiveTabId === 'banking' && (
               <TabBanking
                 refreshKey={refreshKey}
                 onCreateDeposit={(bankCode) =>
@@ -130,9 +142,12 @@ export function Accounts({ defaultTab = 'gl' }) {
                 onView={(docNo) => setViewBank(docNo)}
               />
             )}
-            {activeTabId === 'coa' && <TabChartOfAccounts />}
-            {activeTabId === 'reports' && <TabFinancialReports />}
-            {activeTabId === 'setup' && <TabAccountsSetup />}
+            {effectiveTabId === 'coa' && <TabChartOfAccounts />}
+            {effectiveTabId === 'reports' && <TabFinancialReports />}
+            {effectiveTabId === 'setup' && <TabAccountsSetup />}
+            {!effectiveTabId && (
+              <div className="erp-empty-workspace">No Accounts tabs are accessible for your account.</div>
+            )}
           </div>
         </div>
       )}
@@ -141,14 +156,14 @@ export function Accounts({ defaultTab = 'gl' }) {
         <ViewJournalEntry
           docNo={viewJv}
           onClose={() => setViewJv(null)}
-          onEdit={(docNo) => {
+          onEdit={canEditJv ? (docNo) => {
             setViewJv(null);
             setJvForm({ editDocNo: docNo, isAmend: false });
-          }}
-          onAmend={(docNo) => {
+          } : undefined}
+          onAmend={canEditJv ? (docNo) => {
             setViewJv(null);
             setJvForm({ editDocNo: docNo, isAmend: true });
-          }}
+          } : undefined}
         />
       )}
 
@@ -157,14 +172,14 @@ export function Accounts({ defaultTab = 'gl' }) {
           docNo={viewBank}
           onClose={() => setViewBank(null)}
           onChanged={bumpRefresh}
-          onEdit={(docNo) => {
+          onEdit={canEditBank ? (docNo) => {
             setViewBank(null);
             setBankForm({ editDocNo: docNo, isAmend: false });
-          }}
-          onAmend={(docNo) => {
+          } : undefined}
+          onAmend={canEditBank ? (docNo) => {
             setViewBank(null);
             setBankForm({ editDocNo: docNo, isAmend: true });
-          }}
+          } : undefined}
         />
       )}
     </section>

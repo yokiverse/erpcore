@@ -1193,7 +1193,15 @@ def gl_entries_view(request):
                 clauses.append("posting_date <= %s"); params.append(to_date)
 
             where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-            limit = min(max(1, int(p.get("limit") or 500)), 2000)
+            import pagination
+            limit, offset = pagination.parse_pagination(p, allow_all=True)
+            cursor.execute(f"SELECT COUNT(*), COALESCE(SUM(debit),0), COALESCE(SUM(credit),0) FROM acc_gl_entries {where_sql}", params)
+            cnt_row = cursor.fetchone() or (0, 0, 0)
+            total_rows = int(cnt_row[0] or 0)
+            tot_dr = _dec(cnt_row[1])
+            tot_cr = _dec(cnt_row[2])
+
+            order_dir = "ASC" if p.get("account_code") else "DESC"
             cursor.execute(
                 f"""
                 SELECT id, posting_date, account_code, account_name, debit, credit,
@@ -1202,30 +1210,27 @@ def gl_entries_view(request):
                        is_reversal, remarks, created_at
                 FROM acc_gl_entries
                 {where_sql}
-                ORDER BY posting_date ASC, id ASC
-                LIMIT %s
+                ORDER BY posting_date {order_dir}, id {order_dir}
+                LIMIT %s OFFSET %s
                 """,
-                params + [limit],
+                params + [limit, offset],
             )
             rows = _rows_to_dicts(cursor)
             running = opening_bal
-            tot_dr = _ZERO
-            tot_cr = _ZERO
             for r in rows:
                 dr = _dec(r["debit"])
                 cr = _dec(r["credit"])
-                tot_dr += dr
-                tot_cr += cr
                 running = (running + dr - cr).quantize(_TWO_DP)
                 r["running_balance"] = str(running)
-            return {
+            env = pagination.paginated_envelope(rows, total_rows, limit, offset)
+            env.update({
                 "opening_balance": str(opening_bal),
                 "total_debit": str(tot_dr.quantize(_TWO_DP)),
                 "total_credit": str(tot_cr.quantize(_TWO_DP)),
-                "closing_balance": str(running),
+                "closing_balance": str((opening_bal + tot_dr - tot_cr).quantize(_TWO_DP)),
                 "balanced": tot_dr == tot_cr or bool(p.get("account_code") or p.get("party_code")),
-                "results": list(reversed(rows)) if not p.get("account_code") else rows,
-            }
+            })
+            return env
     return _wrap(_list)
 
 
@@ -1240,10 +1245,26 @@ def journal_entries_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_journal_entry(request.data or {}), http_status.HTTP_201_CREATED)
     def _list():
+        import pagination
         ensure_accounts_tables()
+        p = request.query_params
+        limit, offset = pagination.parse_pagination(p, allow_all=True)
+        clauses, args = [], []
+        st = pagination.clean_status(p)
+        if st:
+            clauses.append("status = %s"); args.append(st)
+        q = pagination.clean_search(p)
+        if q:
+            like = pagination.make_like(q)
+            clauses.append("(doc_no LIKE %s OR reference_no LIKE %s OR entry_type LIKE %s)")
+            args.extend([like, like, like])
+        where_sql = pagination.build_where(clauses)
         with connection.cursor() as cursor:
-            cursor.execute("SELECT * FROM acc_journal_entry ORDER BY id DESC LIMIT 200")
-            return {"results": _rows_to_dicts(cursor)}
+            cursor.execute(f"SELECT COUNT(*) FROM acc_journal_entry {where_sql}", args)
+            total = int((cursor.fetchone() or [0])[0] or 0)
+            cursor.execute(f"SELECT * FROM acc_journal_entry {where_sql} ORDER BY id DESC LIMIT %s OFFSET %s", args + [limit, offset])
+            rows = _rows_to_dicts(cursor)
+        return pagination.paginated_envelope(rows, total, limit, offset)
     return _wrap(_list)
 
 
@@ -1409,9 +1430,17 @@ def bank_transactions_view(request):
         if p.get("to_date"):
             clauses.append("posting_date <= %s"); params.append(p["to_date"])
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        import pagination
+        limit, offset = pagination.parse_pagination(p, allow_all=True)
         with connection.cursor() as cursor:
-            cursor.execute(f"SELECT * FROM acc_bank_transaction {where_sql} ORDER BY posting_date DESC, id DESC LIMIT 400", params)
-            return {"results": _rows_to_dicts(cursor)}
+            cursor.execute(f"SELECT COUNT(*) FROM acc_bank_transaction {where_sql}", params)
+            total = int((cursor.fetchone() or [0])[0] or 0)
+            cursor.execute(
+                f"SELECT * FROM acc_bank_transaction {where_sql} ORDER BY posting_date DESC, id DESC LIMIT %s OFFSET %s",
+                params + [limit, offset],
+            )
+            rows = _rows_to_dicts(cursor)
+        return pagination.paginated_envelope(rows, total, limit, offset)
     return _wrap(_list)
 
 

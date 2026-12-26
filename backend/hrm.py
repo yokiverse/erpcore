@@ -795,10 +795,26 @@ def employees_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_employee(request.data or {}), http_status.HTTP_201_CREATED)
     def _list():
+        import pagination
         ensure_hrm_tables()
+        p = request.query_params
+        limit, offset = pagination.parse_pagination(p, allow_all=True)
+        clauses, args = [], []
+        st = pagination.clean_status(p)
+        if st:
+            clauses.append("status = %s"); args.append(st)
+        q = pagination.clean_search(p)
+        if q:
+            like = pagination.make_like(q)
+            clauses.append("(employee_code LIKE %s OR full_name LIKE %s OR department LIKE %s OR designation LIKE %s)")
+            args.extend([like, like, like, like])
+        where_sql = pagination.build_where(clauses)
         with connection.cursor() as cursor:
-            cursor.execute("SELECT * FROM hrm_employee ORDER BY id DESC")
-            return {"results": _rows_to_dicts(cursor)}
+            cursor.execute(f"SELECT COUNT(*) FROM hrm_employee {where_sql}", args)
+            total = int((cursor.fetchone() or [0])[0] or 0)
+            cursor.execute(f"SELECT * FROM hrm_employee {where_sql} ORDER BY id DESC LIMIT %s OFFSET %s", args + [limit, offset])
+            rows = _rows_to_dicts(cursor)
+        return pagination.paginated_envelope(rows, total, limit, offset)
     return _wrap(_list)
 
 @api_view(["GET", "PUT"])
@@ -830,8 +846,10 @@ def attendance_view(request):
                     return _upsert_attendance(cursor, request.data or {})
         return _wrap(_post, http_status.HTTP_201_CREATED)
     def _list():
+        import pagination
         ensure_hrm_tables()
         p = request.query_params
+        limit, offset = pagination.parse_pagination(p, allow_all=True)
         clauses, params = [], []
         if p.get("employee_code"):
             clauses.append("employee_code = %s"); params.append(p["employee_code"])
@@ -839,10 +857,21 @@ def attendance_view(request):
             clauses.append("attendance_date = %s"); params.append(p["attendance_date"])
         if p.get("status"):
             clauses.append("status = %s"); params.append(p["status"])
-        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        q = pagination.clean_search(p)
+        if q:
+            like = pagination.make_like(q)
+            clauses.append("(employee_code LIKE %s OR employee_name LIKE %s)")
+            params.extend([like, like])
+        where = pagination.build_where(clauses)
         with connection.cursor() as cursor:
-            cursor.execute(f"SELECT * FROM hrm_attendance {where} ORDER BY attendance_date DESC, employee_code ASC LIMIT 500", params)
-            return {"results": _rows_to_dicts(cursor)}
+            cursor.execute(f"SELECT COUNT(*) FROM hrm_attendance {where}", params)
+            total = int((cursor.fetchone() or [0])[0] or 0)
+            cursor.execute(
+                f"SELECT * FROM hrm_attendance {where} ORDER BY attendance_date DESC, employee_code ASC, id DESC LIMIT %s OFFSET %s",
+                params + [limit, offset],
+            )
+            rows = _rows_to_dicts(cursor)
+        return pagination.paginated_envelope(rows, total, limit, offset)
     return _wrap(_list)
 
 @api_view(["POST"])
@@ -893,10 +922,26 @@ def leaves_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_leave(request.data or {}), http_status.HTTP_201_CREATED)
     def _list():
+        import pagination
         ensure_hrm_tables()
+        p = request.query_params
+        limit, offset = pagination.parse_pagination(p, allow_all=True)
+        clauses, args = [], []
+        st = pagination.clean_status(p)
+        if st:
+            clauses.append("status = %s"); args.append(st)
+        q = pagination.clean_search(p)
+        if q:
+            like = pagination.make_like(q)
+            clauses.append("(doc_no LIKE %s OR employee_code LIKE %s OR employee_name LIKE %s OR leave_type LIKE %s)")
+            args.extend([like, like, like, like])
+        where = pagination.build_where(clauses)
         with connection.cursor() as cursor:
-            cursor.execute("SELECT * FROM hrm_leave_request ORDER BY id DESC LIMIT 200")
-            return {"results": _rows_to_dicts(cursor)}
+            cursor.execute(f"SELECT COUNT(*) FROM hrm_leave_request {where}", args)
+            total = int((cursor.fetchone() or [0])[0] or 0)
+            cursor.execute(f"SELECT * FROM hrm_leave_request {where} ORDER BY id DESC LIMIT %s OFFSET %s", args + [limit, offset])
+            rows = _rows_to_dicts(cursor)
+        return pagination.paginated_envelope(rows, total, limit, offset)
     return _wrap(_list)
 
 @api_view(["GET"])
@@ -934,10 +979,26 @@ def salary_slips_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_salary_slip(request.data or {}), http_status.HTTP_201_CREATED)
     def _list():
+        import pagination
         ensure_hrm_tables()
+        p = request.query_params
+        limit, offset = pagination.parse_pagination(p, allow_all=True)
+        clauses, args = [], []
+        st = pagination.clean_status(p)
+        if st:
+            clauses.append("status = %s"); args.append(st)
+        q = pagination.clean_search(p)
+        if q:
+            like = pagination.make_like(q)
+            clauses.append("(doc_no LIKE %s OR employee_code LIKE %s OR employee_name LIKE %s)")
+            args.extend([like, like, like])
+        where = pagination.build_where(clauses)
         with connection.cursor() as cursor:
-            cursor.execute("SELECT * FROM hrm_salary_slip ORDER BY id DESC LIMIT 200")
-            return {"results": _rows_to_dicts(cursor)}
+            cursor.execute(f"SELECT COUNT(*) FROM hrm_salary_slip {where}", args)
+            total = int((cursor.fetchone() or [0])[0] or 0)
+            cursor.execute(f"SELECT * FROM hrm_salary_slip {where} ORDER BY id DESC LIMIT %s OFFSET %s", args + [limit, offset])
+            rows = _rows_to_dicts(cursor)
+        return pagination.paginated_envelope(rows, total, limit, offset)
     return _wrap(_list)
 
 @api_view(["GET", "PUT"])

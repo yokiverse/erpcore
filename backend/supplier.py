@@ -348,11 +348,29 @@ def _update_supplier(supplier_code: str, payload: dict) -> dict:
     }
 
 
-def _list_suppliers() -> list[dict]:
+def _list_suppliers(params=None) -> dict:
+    import pagination
     ensure_supplier_tables()
+    limit, offset = pagination.parse_pagination(params, allow_all=True)
+    clauses, args = [], []
+    q = pagination.clean_search(params)
+    if q:
+        like = pagination.make_like(q)
+        clauses.append("(s.supplier_code LIKE %s OR s.supplier_name LIKE %s)")
+        args.extend([like, like])
+    st = pagination.clean_status(params)
+    if st == "Active":
+        clauses.append("s.disabled = 0 AND s.on_hold = 0")
+    elif st == "Disabled":
+        clauses.append("s.disabled = 1")
+    elif st == "On Hold":
+        clauses.append("s.on_hold = 1")
+    where_sql = pagination.build_where(clauses)
     with connection.cursor() as cursor:
+        cursor.execute(f"SELECT COUNT(*) FROM supplier s {where_sql}", args)
+        total = int((cursor.fetchone() or [0])[0] or 0)
         cursor.execute(
-            """
+            f"""
             SELECT
                 s.*,
                 COALESCE(pc.contact_name, '') AS primary_contact_name,
@@ -363,10 +381,14 @@ def _list_suppliers() -> list[dict]:
             FROM supplier s
             LEFT JOIN supplier_contact_details pc
                 ON pc.parent_id = s.id AND pc.is_primary = 1
+            {where_sql}
             ORDER BY s.id DESC
-            """
+            LIMIT %s OFFSET %s
+            """,
+            args + [limit, offset],
         )
-        return _rows_to_dicts(cursor)
+        rows = _rows_to_dicts(cursor)
+    return pagination.paginated_envelope(rows, total, limit, offset)
 
 
 def _get_supplier(supplier_code: str) -> dict | None:
@@ -410,7 +432,7 @@ def _wrap(fn, ok_status=http_status.HTTP_200_OK):
 def suppliers_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_supplier(request.data or {}), http_status.HTTP_201_CREATED)
-    return _wrap(lambda: {"results": _list_suppliers()})
+    return _wrap(lambda: _list_suppliers(request.query_params))
 
 
 @api_view(["GET", "PUT"])

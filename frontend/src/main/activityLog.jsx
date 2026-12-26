@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Download, Eye, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
   ActionButton,
   LabelDropdown,
   LabelTextBox,
 } from '../components/commonItems.tsx';
-import {
-  fetchActivityLogs,
-  fetchActivityLogSummary,
-} from '../components/activityLog.js';
+import { fetchActivityLogSummary } from '../components/activityLog.js';
+import { useDebouncedValue, useInfiniteList } from '../components/useInfiniteList.js';
+import { InfiniteScrollFooter } from '../components/InfiniteScrollFooter.jsx';
 import ViewActivityLog from '../activity_log/view_forms/View_Activity_Log.jsx';
 
 const ACTION_BADGE = {
@@ -25,6 +25,11 @@ const ACTION_BADGE = {
   MARK_LOST: { bg: '#fef2f2', fg: '#b91c1c', bd: '#fecaca' },
   LOGIN: { bg: '#f1f5f9', fg: '#334155', bd: '#cbd5e1' },
   LOGOUT: { bg: '#f1f5f9', fg: '#334155', bd: '#cbd5e1' },
+};
+
+const EMPTY_SUMMARY = {
+  total_events: 0, creates: 0, updates: 0, deletes: 0, failed: 0,
+  unique_users: 0, unique_ips: 0, modules: [], tables: [], actions: [],
 };
 
 function exportCsv(rows) {
@@ -60,48 +65,44 @@ export function ActivityLog({ embedded = false }) {
     from_date: '',
     to_date: '',
   });
-  const [summary, setSummary] = useState({
-    total_events: 0, creates: 0, updates: 0, deletes: 0, failed: 0,
-    unique_users: 0, unique_ips: 0, modules: [], tables: [], actions: [],
-  });
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [viewId, setViewId] = useState(null);
 
-  const load = useCallback(async (f = filters) => {
-    setLoading(true);
-    const [sRes, lRes] = await Promise.all([
-      fetchActivityLogSummary(),
-      fetchActivityLogs(f),
-    ]);
-    if (sRes.ok && sRes.data) setSummary(sRes.data);
-    if (lRes.ok) {
-      setRows(lRes.data);
-      setError('');
-    } else {
-      setError(lRes.error);
-    }
-    setLoading(false);
-  }, [filters]);
+  const dSearch = useDebouncedValue(filters.search.trim(), 300);
+  const dIp = useDebouncedValue(filters.ip_address.trim(), 300);
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([fetchActivityLogSummary(), fetchActivityLogs(filters)]).then(([sRes, lRes]) => {
-      if (!active) return;
-      if (sRes.ok && sRes.data) setSummary(sRes.data);
-      if (lRes.ok) {
-        setRows(lRes.data);
-        setError('');
-      } else {
-        setError(lRes.error);
-      }
-      setLoading(false);
-    });
-    return () => { active = false; };
-  }, [filters]);
+  const summaryQuery = useQuery({
+    queryKey: ['activity-log', 'summary'],
+    queryFn: async () => {
+      const res = await fetchActivityLogSummary();
+      if (!res.ok) throw new Error(res.error || 'Could not load activity summary.');
+      return res.data || EMPTY_SUMMARY;
+    },
+  });
 
+  const list = useInfiniteList({
+    queryKey: ['activity-log', 'list'],
+    endpoint: '/activity-log/',
+    params: {
+      module: filters.module,
+      table_name: filters.table_name,
+      action: filters.action,
+      success: filters.success,
+      ip_address: dIp,
+      search: dSearch,
+      from_date: filters.from_date,
+      to_date: filters.to_date,
+    },
+    getItemId: (r) => String(r.id),
+  });
+
+  const summary = summaryQuery.data || EMPTY_SUMMARY;
+  const rows = list.items;
   const setF = (k, v) => setFilters((p) => ({ ...p, [k]: v }));
+
+  const handleRefresh = () => {
+    summaryQuery.refetch();
+    list.invalidate();
+  };
 
   const inner = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -128,7 +129,7 @@ export function ActivityLog({ embedded = false }) {
           )}
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
-          <ActionButton size="sm" variant="secondary" onClick={() => load()}><RefreshCw size={14} /> Refresh</ActionButton>
+          <ActionButton size="sm" variant="secondary" onClick={handleRefresh}><RefreshCw size={14} /> Refresh</ActionButton>
           <ActionButton size="sm" variant="primary" disabled={rows.length === 0} onClick={() => exportCsv(rows)}><Download size={14} /> Export CSV</ActionButton>
         </div>
       </div>
@@ -170,9 +171,9 @@ export function ActivityLog({ embedded = false }) {
         </div>
       </div>
 
-      {error && (
+      {list.error && (
         <div style={{ padding: '10px 14px', borderRadius: 6, background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca', fontSize: '0.85rem' }}>
-          {error}
+          {list.error}
         </div>
       )}
 
@@ -192,7 +193,7 @@ export function ActivityLog({ embedded = false }) {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {list.isLoading ? (
               <tr><td colSpan={8} style={{ padding: '32px', textAlign: 'center', color: '#64748b' }}>Loading activity log...</td></tr>
             ) : rows.length === 0 ? (
               <tr><td colSpan={8} style={{ padding: '32px', textAlign: 'center', color: '#64748b' }}>No audit events match the current filters.</td></tr>
@@ -235,6 +236,7 @@ export function ActivityLog({ embedded = false }) {
           </tbody>
         </table>
       </div>
+      <InfiniteScrollFooter loadedCount={list.loadedCount} total={list.total} hasMore={list.hasMore} isFetchingNextPage={list.isFetchingNextPage} sentinelRef={list.sentinelRef} />
 
       {viewId !== null && <ViewActivityLog logId={viewId} onClose={() => setViewId(null)} />}
     </div>

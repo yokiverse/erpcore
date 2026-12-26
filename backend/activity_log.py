@@ -133,6 +133,7 @@ _ROUTE_TABLE_MAP = [
     # Suppliers
     ("/api/suppliers/", "Supplier", "supplier", "Supplier"),
     # Users & Auth
+    ("/api/company/permissions/", "Users", "user_permission", "User Permissions"),
     ("/api/company/users/", "Users", "saas_user", "User"),
     ("/api/auth/signup/", "Auth", "saas_company", "Company Signup"),
     ("/api/auth/login/", "Auth", "saas_session", "User Login"),
@@ -490,9 +491,12 @@ def activity_log_list_view(request):
             cl.append("(record_id LIKE %s OR summary LIKE %s OR user_email LIKE %s OR user_name LIKE %s OR table_name LIKE %s)")
             pa.extend([s, s, s, s, s])
 
+        import pagination
         where = f"WHERE {' AND '.join(cl)}" if cl else ""
-        limit = min(max(1, int(p.get("limit") or 200)), 1000)
+        limit, offset = pagination.parse_pagination(p, allow_all=True)
         with connection.cursor() as cursor:
+            cursor.execute(f"SELECT COUNT(*) FROM sys_activity_log {where}", pa)
+            total = int((cursor.fetchone() or [0])[0] or 0)
             cursor.execute(
                 f"""
                 SELECT id, user_id, user_name, user_email, user_role, ip_address,
@@ -501,11 +505,12 @@ def activity_log_list_view(request):
                 FROM sys_activity_log
                 {where}
                 ORDER BY id DESC
-                LIMIT %s
+                LIMIT %s OFFSET %s
                 """,
-                pa + [limit],
+                pa + [limit, offset],
             )
-            return Response({"results": _rows_to_dicts(cursor)})
+            rows = _rows_to_dicts(cursor)
+        return Response(pagination.paginated_envelope(rows, total, limit, offset))
     except Exception as exc:
         return Response({"error": str(exc)}, status=http_status.HTTP_500_INTERNAL_SERVER_ERROR)
 

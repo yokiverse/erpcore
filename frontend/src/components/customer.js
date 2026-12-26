@@ -54,7 +54,7 @@ function buildCustomerPayload(formData) {
 
 export async function fetchCustomers() {
   try {
-    const res = await api.get('/customers/');
+    const res = await api.get('/customers/', { params: { all: '1' } });
     return { ok: true, data: res.data?.results || [], error: null };
   } catch (err) {
     return { ok: false, data: [], error: extractError(err) };

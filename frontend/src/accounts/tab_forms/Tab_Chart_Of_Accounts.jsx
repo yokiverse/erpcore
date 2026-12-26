@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Folder, FileText, Pencil, Plus } from 'lucide-react';
 import { ActionButton, Modal } from '../../components/commonItems.tsx';
 import { fetchChartOfAccounts } from '../../components/accounts.js';
+import { usePermissions } from '../../components/permissions.js';
 import CreateAccount from '../create_forms/Create_Account.jsx';
 import { fmtMoney } from '../accountsConstants.js';
 
@@ -25,6 +26,9 @@ function buildOrderedTree(accounts) {
 }
 
 export default function TabChartOfAccounts() {
+  const { canCreate, canEdit } = usePermissions();
+  const canCreateDoc = canCreate('accounts.coa');
+  const canEditDoc = canEdit('accounts.coa');
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -63,9 +67,11 @@ export default function TabChartOfAccounts() {
             Hierarchical tree of Asset, Liability, Equity, Income, and Expense accounts with live balances.
           </p>
         </div>
-        <ActionButton variant="primary" size="md" onClick={() => setModalAccount(null)}>
-          <Plus size={15} /> New Account
-        </ActionButton>
+        {canCreateDoc && (
+          <ActionButton variant="primary" size="md" onClick={() => setModalAccount(null)}>
+            <Plus size={15} /> New Account
+          </ActionButton>
+        )}
       </div>
 
       {error && (
@@ -103,9 +109,11 @@ export default function TabChartOfAccounts() {
                     {a.is_group ? '—' : fmtMoney(a.balance, a.currency)}
                   </td>
                   <td style={{ padding: '8px 12px', textAlign: 'right' }}>
-                    <ActionButton size="sm" variant="secondary" onClick={() => setModalAccount(a)}>
-                      <Pencil size={13} />
-                    </ActionButton>
+                    {canEditDoc && (
+                      <ActionButton size="sm" variant="secondary" onClick={() => setModalAccount(a)}>
+                        <Pencil size={13} />
+                      </ActionButton>
+                    )}
                   </td>
                 </tr>
               ))

@@ -1,18 +1,25 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Layers, ClipboardList, PackageMinus, Factory } from 'lucide-react';
+import { usePermissions } from '../components/permissions.js';
 import TabBOM from '../manufacturing/tab_forms/Tab_BOM.jsx';
 import TabWorkOrder from '../manufacturing/tab_forms/Tab_Work_Order.jsx';
 import TabMaterialIssue from '../manufacturing/tab_forms/Tab_Material_Issue.jsx';
 import TabProductionEntry from '../manufacturing/tab_forms/Tab_Production_Entry.jsx';
 
 const MFG_TABS = [
-  { id: 'bom', label: 'BOM', Icon: Layers },
-  { id: 'work-order', label: 'Work Order', Icon: ClipboardList },
-  { id: 'material-issue', label: 'Material Issue', Icon: PackageMinus },
-  { id: 'production-entry', label: 'Production Entry', Icon: Factory },
+  { id: 'bom', label: 'BOM', resourceKey: 'manufacturing.bom', Icon: Layers },
+  { id: 'work-order', label: 'Work Order', resourceKey: 'manufacturing.work_order', Icon: ClipboardList },
+  { id: 'material-issue', label: 'Material Issue', resourceKey: 'manufacturing.material_issue', Icon: PackageMinus },
+  { id: 'production-entry', label: 'Production Entry', resourceKey: 'manufacturing.production_entry', Icon: Factory },
 ];
 
 export function Manufacturing({ defaultTab = 'bom' }) {
+  const { canRead } = usePermissions();
+  const visibleTabs = useMemo(
+    () => MFG_TABS.filter((t) => canRead(t.resourceKey)),
+    [canRead]
+  );
+
   const [activeTabId, setActiveTabId] = useState(
     MFG_TABS.some((t) => t.id === defaultTab) ? defaultTab : 'bom'
   );
@@ -29,7 +36,7 @@ export function Manufacturing({ defaultTab = 'bom' }) {
     setActiveTabId(targetTab);
   };
 
-  const activeTab = MFG_TABS.find((t) => t.id === activeTabId) || MFG_TABS[0];
+  const activeTab = visibleTabs.find((t) => t.id === activeTabId) || visibleTabs[0] || null;
 
   return (
     <section className="erp-module">
@@ -42,8 +49,8 @@ export function Manufacturing({ defaultTab = 'bom' }) {
 
       <div className="erp-module-card">
         <div role="tablist" aria-label="Manufacturing Tabs" className="erp-tabs-bar">
-          {MFG_TABS.map((tab) => {
-            const isActive = tab.id === activeTab.id;
+          {visibleTabs.map((tab) => {
+            const isActive = activeTab && tab.id === activeTab.id;
             const Icon = tab.Icon;
             return (
               <button
@@ -63,35 +70,41 @@ export function Manufacturing({ defaultTab = 'bom' }) {
           })}
         </div>
 
-        <div
-          id={`mfg-panel-${activeTab.id}`}
-          role="tabpanel"
-          aria-labelledby={`mfg-tab-${activeTab.id}`}
-          className="erp-tab-panel"
-        >
-          {activeTab.id === 'bom' && (
-            <TabBOM onMakeWorkOrder={handleMakeWorkOrder} />
-          )}
-          {activeTab.id === 'work-order' && (
-            <TabWorkOrder
-              prefillBomNo={prefillBomNo}
-              onClearPrefill={() => setPrefillBomNo(null)}
-              onMakeAction={handleWoAction}
-            />
-          )}
-          {activeTab.id === 'material-issue' && (
-            <TabMaterialIssue
-              prefillWorkOrderNo={prefillWoNo}
-              onClearPrefill={() => setPrefillWoNo(null)}
-            />
-          )}
-          {activeTab.id === 'production-entry' && (
-            <TabProductionEntry
-              prefillWorkOrderNo={prefillWoNo}
-              onClearPrefill={() => setPrefillWoNo(null)}
-            />
-          )}
-        </div>
+        {activeTab ? (
+          <div
+            id={`mfg-panel-${activeTab.id}`}
+            role="tabpanel"
+            aria-labelledby={`mfg-tab-${activeTab.id}`}
+            className="erp-tab-panel"
+          >
+            {activeTab.id === 'bom' && (
+              <TabBOM onMakeWorkOrder={handleMakeWorkOrder} />
+            )}
+            {activeTab.id === 'work-order' && (
+              <TabWorkOrder
+                prefillBomNo={prefillBomNo}
+                onClearPrefill={() => setPrefillBomNo(null)}
+                onMakeAction={handleWoAction}
+              />
+            )}
+            {activeTab.id === 'material-issue' && (
+              <TabMaterialIssue
+                prefillWorkOrderNo={prefillWoNo}
+                onClearPrefill={() => setPrefillWoNo(null)}
+              />
+            )}
+            {activeTab.id === 'production-entry' && (
+              <TabProductionEntry
+                prefillWorkOrderNo={prefillWoNo}
+                onClearPrefill={() => setPrefillWoNo(null)}
+              />
+            )}
+          </div>
+        ) : (
+          <div className="erp-tab-panel">
+            <div className="erp-empty-workspace">No Manufacturing tabs are accessible for your account.</div>
+          </div>
+        )}
       </div>
     </section>
   );

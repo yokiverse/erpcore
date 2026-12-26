@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, XCircle } from 'lucide-react';
 import { Modal, FormSection, ReadOnlyCell, LabelTextBox, ActionButton } from '../../components/commonItems.tsx';
 import { fetchLeaveDetail, decideLeave } from '../../components/hrm.js';
+import { usePermissions } from '../../components/permissions.js';
 
 export default function ViewLeave({ docNo, onClose, onUpdated }) {
+  const { canEdit } = usePermissions();
+  const canEditDoc = canEdit('hrm.leave');
   const [doc, setDoc] = useState(null);
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(Boolean(docNo));
@@ -43,13 +46,13 @@ export default function ViewLeave({ docNo, onClose, onUpdated }) {
       footer={
         <div className="erp-modal-footer-split">
           <div className="erp-modal-footer-group">
-            {doc && doc.status === 'Pending' && (
+            {canEditDoc && doc && doc.status === 'Pending' && (
               <>
                 <ActionButton size="sm" variant="primary" icon={<CheckCircle2 size={14} />} label="Approve" loading={acting} onClick={() => handleDecision('Approve')} />
                 <ActionButton size="sm" variant="danger" icon={<XCircle size={14} />} label="Reject" loading={acting} onClick={() => handleDecision('Reject')} />
               </>
             )}
-            {doc && doc.status === 'Approved' && (
+            {canEditDoc && doc && doc.status === 'Approved' && (
               <ActionButton size="sm" variant="danger" icon={<XCircle size={14} />} label="Cancel Leave" loading={acting} onClick={() => handleDecision('Cancel')} />
             )}
           </div>

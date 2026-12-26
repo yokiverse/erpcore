@@ -1099,20 +1099,39 @@ def _amend_production_entry(old_doc_no: str, payload: dict) -> dict:
 # ============================================================================
 # 5. READ HELPERS & DRF API VIEWS
 # ============================================================================
-def _list_docs(table_name: str) -> list[dict]:
+def _list_docs(table_name: str, params=None) -> dict:
+    import pagination
     ensure_manufacturing_tables()
     details_table, _ = _ALLOWED_TABLES[table_name]
+    limit, offset = pagination.parse_pagination(params, allow_all=True)
+    clauses, args = [], []
+    st = pagination.clean_status(params)
+    if st:
+        clauses.append("m.status = %s")
+        args.append(st)
+    q = pagination.clean_search(params)
+    if q:
+        like = pagination.make_like(q)
+        clauses.append("m.doc_no LIKE %s")
+        args.append(like)
+    where_sql = pagination.build_where(clauses)
     with connection.cursor() as cursor:
+        cursor.execute(f"SELECT COUNT(*) FROM {table_name} m {where_sql}", args)
+        total = int((cursor.fetchone() or [0])[0] or 0)
         cursor.execute(
             f"""
             SELECT m.*, COUNT(d.id) AS details_count
             FROM {table_name} m
             LEFT JOIN {details_table} d ON d.parent_id = m.id
+            {where_sql}
             GROUP BY m.id
-            ORDER BY m.id DESC LIMIT 200
-            """
+            ORDER BY m.id DESC
+            LIMIT %s OFFSET %s
+            """,
+            args + [limit, offset],
         )
-        return _rows_to_dicts(cursor)
+        rows = _rows_to_dicts(cursor)
+    return pagination.paginated_envelope(rows, total, limit, offset)
 
 
 def _get_doc(table_name: str, doc_no: str) -> dict | None:
@@ -1153,7 +1172,7 @@ def _wrap(fn, ok_status=http_status.HTTP_200_OK):
 def boms_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_bom(request.data or {}), http_status.HTTP_201_CREATED)
-    return _wrap(lambda: {"results": _list_docs("mfg_bom")})
+    return _wrap(lambda: _list_docs("mfg_bom", request.query_params))
 
 @api_view(["GET", "PUT"])
 def bom_detail_view(request, doc_no: str):
@@ -1174,7 +1193,7 @@ def bom_amend_view(request, doc_no: str):
 def work_orders_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_work_order(request.data or {}), http_status.HTTP_201_CREATED)
-    return _wrap(lambda: {"results": _list_docs("mfg_work_order")})
+    return _wrap(lambda: _list_docs("mfg_work_order", request.query_params))
 
 @api_view(["GET", "PUT"])
 def work_order_detail_view(request, doc_no: str):
@@ -1195,7 +1214,7 @@ def work_order_amend_view(request, doc_no: str):
 def material_issues_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_material_issue(request.data or {}), http_status.HTTP_201_CREATED)
-    return _wrap(lambda: {"results": _list_docs("mfg_material_issue")})
+    return _wrap(lambda: _list_docs("mfg_material_issue", request.query_params))
 
 @api_view(["GET", "PUT"])
 def material_issue_detail_view(request, doc_no: str):
@@ -1216,7 +1235,7 @@ def material_issue_amend_view(request, doc_no: str):
 def production_entries_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_production_entry(request.data or {}), http_status.HTTP_201_CREATED)
-    return _wrap(lambda: {"results": _list_docs("mfg_production_entry")})
+    return _wrap(lambda: _list_docs("mfg_production_entry", request.query_params))
 
 @api_view(["GET", "PUT"])
 def production_entry_detail_view(request, doc_no: str):

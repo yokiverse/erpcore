@@ -14,8 +14,12 @@ import {
 } from '../../components/customer.js';
 import { navigate } from '../../route.js';
 import { CRM_STATUS_STYLES, formatMoney } from '../customerConstants.js';
+import { usePermissions } from '../../components/permissions.js';
 
 export default function ViewQuotation({ docNo, onClose, onEdit, onAmend, onChanged }) {
+  const { canCreate, canEdit } = usePermissions();
+  const canEditDoc = canEdit('crm.quotations');
+  const canCreateSO = canCreate('sales.order');
   const [doc, setDoc] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -78,17 +82,17 @@ export default function ViewQuotation({ docNo, onClose, onEdit, onAmend, onChang
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               {doc.status === 'Draft' && (
                 <>
-                  <ActionButton size="sm" variant="secondary" onClick={() => onEdit?.(doc.doc_no)}><Pencil size={13} /> Edit</ActionButton>
-                  <ActionButton size="sm" variant="primary" disabled={busy} onClick={() => handleStatus('Sent')}><Send size={13} /> Mark Sent</ActionButton>
+                  {onEdit && <ActionButton size="sm" variant="secondary" onClick={() => onEdit(doc.doc_no)}><Pencil size={13} /> Edit</ActionButton>}
+                  {canEditDoc && <ActionButton size="sm" variant="primary" disabled={busy} onClick={() => handleStatus('Sent')}><Send size={13} /> Mark Sent</ActionButton>}
                 </>
               )}
-              {doc.status === 'Sent' && (
+              {canEditDoc && doc.status === 'Sent' && (
                 <ActionButton size="sm" variant="secondary" disabled={busy} onClick={() => handleStatus('Accepted')}><CheckCircle2 size={13} /> Mark Accepted</ActionButton>
               )}
-              {doc.status === 'Submitted' && (
-                <ActionButton size="sm" variant="secondary" onClick={() => onAmend?.(doc.doc_no)}><RotateCcw size={13} /> Revise</ActionButton>
+              {onAmend && doc.status === 'Submitted' && (
+                <ActionButton size="sm" variant="secondary" onClick={() => onAmend(doc.doc_no)}><RotateCcw size={13} /> Revise</ActionButton>
               )}
-              {!doc.converted_sales_order_no && doc.status !== 'Lost' && doc.status !== 'Cancelled' && (
+              {canCreateSO && !doc.converted_sales_order_no && doc.status !== 'Lost' && doc.status !== 'Cancelled' && (
                 <ActionButton size="sm" variant="primary" disabled={busy} onClick={handleConvertSO}>
                   <ShoppingBag size={13} /> Convert to Sales Order
                 </ActionButton>

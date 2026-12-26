@@ -56,7 +56,7 @@ function buildSupplierPayload(formData) {
 
 export async function fetchSuppliers() {
   try {
-    const res = await api.get('/suppliers/');
+    const res = await api.get('/suppliers/', { params: { all: '1' } });
     return { ok: true, data: res.data?.results || [], error: null };
   } catch (err) {
     return { ok: false, data: [], error: extractError(err) };
@@ -92,12 +92,3 @@ export async function updateSupplier(supplierCode, formData) {
     return { ok: false, data: null, error: extractError(err) };
   }
 }
-
-const SupplierConnector = {
-  fetchSuppliers,
-  fetchSupplierDetail,
-  createSupplier,
-  updateSupplier,
-};
-
-export default SupplierConnector;

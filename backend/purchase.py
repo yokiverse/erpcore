@@ -1900,21 +1900,46 @@ def _amend_purchase_return(old_doc_no: str, payload: dict) -> dict:
 # ============================================================================
 # 7. GENERIC READ HELPERS & DRF VIEWS
 # ============================================================================
-def _list_purchase_documents(table_name: str) -> list[dict]:
+def _list_purchase_documents(table_name: str, params=None) -> dict:
+    import pagination
     ensure_purchase_tables()
     details_table, _ = _ALLOWED_TABLES[table_name]
+    limit, offset = pagination.parse_pagination(params, allow_all=True)
+    date_col = "transaction_date" if table_name == "purchase_order" else "posting_date"
+    clauses, args = [], []
+    st = pagination.clean_status(params)
+    if st:
+        clauses.append("m.status = %s")
+        args.append(st)
+    q = pagination.clean_search(params)
+    if q:
+        like = pagination.make_like(q)
+        clauses.append("(m.doc_no LIKE %s OR m.supplier_name LIKE %s OR m.supplier_code LIKE %s)")
+        args.extend([like, like, like])
+    if params and params.get("from_date"):
+        clauses.append(f"m.{date_col} >= %s")
+        args.append(params.get("from_date"))
+    if params and params.get("to_date"):
+        clauses.append(f"m.{date_col} <= %s")
+        args.append(params.get("to_date"))
+    where_sql = pagination.build_where(clauses)
     with connection.cursor() as cursor:
+        cursor.execute(f"SELECT COUNT(*) FROM {table_name} m {where_sql}", args)
+        total = int((cursor.fetchone() or [0])[0] or 0)
         cursor.execute(
             f"""
             SELECT m.*, COUNT(d.id) AS details_count
             FROM {table_name} m
             LEFT JOIN {details_table} d ON d.parent_id = m.id
+            {where_sql}
             GROUP BY m.id
             ORDER BY m.id DESC
-            LIMIT 200
-            """
+            LIMIT %s OFFSET %s
+            """,
+            args + [limit, offset],
         )
-        return _rows_to_dicts(cursor)
+        rows = _rows_to_dicts(cursor)
+    return pagination.paginated_envelope(rows, total, limit, offset)
 
 
 def _get_purchase_document(table_name: str, doc_no: str) -> dict | None:
@@ -1980,9 +2005,9 @@ def _handle_amend(fn, doc_no, payload):
         return Response({"error": f"Database error: {exc}"}, status=http_status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-def _handle_list(table_name):
+def _handle_list(table_name, params=None):
     try:
-        return Response({"results": _list_purchase_documents(table_name)})
+        return Response(_list_purchase_documents(table_name, params))
     except Exception as exc:
         return Response({"error": f"Database error: {exc}"}, status=http_status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -1999,7 +2024,7 @@ def _handle_detail(table_name, doc_no):
 
 @api_view(["GET", "POST"])
 def purchase_orders_view(request):
-    return _handle_create(_create_purchase_order, request.data) if request.method == "POST" else _handle_list("purchase_order")
+    return _handle_create(_create_purchase_order, request.data) if request.method == "POST" else _handle_list("purchase_order", request.query_params)
 
 @api_view(["GET", "PUT"])
 def purchase_order_detail_view(request, doc_no: str):
@@ -2012,7 +2037,7 @@ def purchase_order_amend_view(request, doc_no: str):
 
 @api_view(["GET", "POST"])
 def purchase_receipts_view(request):
-    return _handle_create(_create_purchase_receipt, request.data) if request.method == "POST" else _handle_list("purchase_receipt")
+    return _handle_create(_create_purchase_receipt, request.data) if request.method == "POST" else _handle_list("purchase_receipt", request.query_params)
 
 @api_view(["GET", "PUT"])
 def purchase_receipt_detail_view(request, doc_no: str):
@@ -2025,7 +2050,7 @@ def purchase_receipt_amend_view(request, doc_no: str):
 
 @api_view(["GET", "POST"])
 def purchase_invoices_view(request):
-    return _handle_create(_create_purchase_invoice, request.data) if request.method == "POST" else _handle_list("purchase_invoice")
+    return _handle_create(_create_purchase_invoice, request.data) if request.method == "POST" else _handle_list("purchase_invoice", request.query_params)
 
 @api_view(["GET", "PUT"])
 def purchase_invoice_detail_view(request, doc_no: str):
@@ -2038,7 +2063,7 @@ def purchase_invoice_amend_view(request, doc_no: str):
 
 @api_view(["GET", "POST"])
 def purchase_payments_view(request):
-    return _handle_create(_create_purchase_payment, request.data) if request.method == "POST" else _handle_list("purchase_payment")
+    return _handle_create(_create_purchase_payment, request.data) if request.method == "POST" else _handle_list("purchase_payment", request.query_params)
 
 @api_view(["GET", "PUT"])
 def purchase_payment_detail_view(request, doc_no: str):
@@ -2051,7 +2076,7 @@ def purchase_payment_amend_view(request, doc_no: str):
 
 @api_view(["GET", "POST"])
 def purchase_returns_view(request):
-    return _handle_create(_create_purchase_return, request.data) if request.method == "POST" else _handle_list("purchase_return")
+    return _handle_create(_create_purchase_return, request.data) if request.method == "POST" else _handle_list("purchase_return", request.query_params)
 
 @api_view(["GET", "PUT"])
 def purchase_return_detail_view(request, doc_no: str):

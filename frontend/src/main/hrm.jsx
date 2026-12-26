@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { IdCard, CalendarCheck2, CalendarOff, Wallet, Settings2 } from 'lucide-react';
+import { usePermissions } from '../components/permissions.js';
 import TabEmployees from '../hrm/tab_forms/Tab_Employees.jsx';
 import TabAttendance from '../hrm/tab_forms/Tab_Attendance.jsx';
 import TabLeave from '../hrm/tab_forms/Tab_Leave.jsx';
@@ -7,19 +8,25 @@ import TabPayroll from '../hrm/tab_forms/Tab_Payroll.jsx';
 import TabHrmSetup from '../hrm/tab_forms/Tab_HRM_Setup.jsx';
 
 const HRM_TABS = [
-  { id: 'employees', label: 'Employees', Icon: IdCard, Component: TabEmployees },
-  { id: 'attendance', label: 'Attendance', Icon: CalendarCheck2, Component: TabAttendance },
-  { id: 'leave', label: 'Leave', Icon: CalendarOff, Component: TabLeave },
-  { id: 'payroll', label: 'Payroll', Icon: Wallet, Component: TabPayroll },
-  { id: 'setup', label: 'Setup', Icon: Settings2, Component: TabHrmSetup },
+  { id: 'employees', label: 'Employees', resourceKey: 'hrm.employees', Icon: IdCard, Component: TabEmployees },
+  { id: 'attendance', label: 'Attendance', resourceKey: 'hrm.attendance', Icon: CalendarCheck2, Component: TabAttendance },
+  { id: 'leave', label: 'Leave', resourceKey: 'hrm.leave', Icon: CalendarOff, Component: TabLeave },
+  { id: 'payroll', label: 'Payroll', resourceKey: 'hrm.payroll', Icon: Wallet, Component: TabPayroll },
+  { id: 'setup', label: 'Setup', resourceKey: 'hrm.setup', Icon: Settings2, Component: TabHrmSetup },
 ];
 
 export function Hrm({ defaultTab = 'employees' }) {
+  const { canRead } = usePermissions();
+  const visibleTabs = useMemo(
+    () => HRM_TABS.filter((t) => canRead(t.resourceKey)),
+    [canRead]
+  );
+
   const [activeTabId, setActiveTabId] = useState(
     HRM_TABS.some((t) => t.id === defaultTab) ? defaultTab : 'employees'
   );
-  const activeTab = HRM_TABS.find((t) => t.id === activeTabId) || HRM_TABS[0];
-  const ActiveComponent = activeTab.Component;
+  const activeTab = visibleTabs.find((t) => t.id === activeTabId) || visibleTabs[0] || null;
+  const ActiveComponent = activeTab?.Component || null;
 
   return (
     <section className="erp-module">
@@ -32,8 +39,8 @@ export function Hrm({ defaultTab = 'employees' }) {
 
       <div className="erp-module-card">
         <div role="tablist" aria-label="HRM Tabs" className="erp-tabs-bar">
-          {HRM_TABS.map((tab) => {
-            const isActive = tab.id === activeTab.id;
+          {visibleTabs.map((tab) => {
+            const isActive = activeTab && tab.id === activeTab.id;
             const Icon = tab.Icon;
             return (
               <button
@@ -53,14 +60,20 @@ export function Hrm({ defaultTab = 'employees' }) {
           })}
         </div>
 
-        <div
-          id={`hrm-panel-${activeTab.id}`}
-          role="tabpanel"
-          aria-labelledby={`hrm-tab-${activeTab.id}`}
-          className="erp-tab-panel"
-        >
-          <ActiveComponent />
-        </div>
+        {activeTab && ActiveComponent ? (
+          <div
+            id={`hrm-panel-${activeTab.id}`}
+            role="tabpanel"
+            aria-labelledby={`hrm-tab-${activeTab.id}`}
+            className="erp-tab-panel"
+          >
+            <ActiveComponent />
+          </div>
+        ) : (
+          <div className="erp-tab-panel">
+            <div className="erp-empty-workspace">No HRM tabs are accessible for your account.</div>
+          </div>
+        )}
       </div>
     </section>
   );

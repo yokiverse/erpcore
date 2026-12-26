@@ -230,18 +230,20 @@ def reverse_voucher_stock_moves(cursor, voucher_type: str, voucher_no: str, reas
     return count
 
 
-def list_stock_moves(
+def list_stock_moves_paginated(
     *,
     item_code: str = "",
     warehouse: str = "",
     voucher_type: str = "",
     voucher_no: str = "",
-    limit: int = 300,
-) -> list[dict]:
-    """Query append-only stock_moves with optional filters."""
+    search: str = "",
+    limit: int = 25,
+    offset: int = 0,
+) -> dict:
+    """Query append-only stock_moves with filters and exact LIMIT/OFFSET pagination."""
+    import pagination
     ensure_stock_tables()
-    clauses = []
-    params = []
+    clauses, params = [], []
     if item_code:
         clauses.append("item_code = %s")
         params.append(item_code)
@@ -252,12 +254,16 @@ def list_stock_moves(
         clauses.append("voucher_type = %s")
         params.append(voucher_type)
     if voucher_no:
-        clauses.append("voucher_no = %s")
-        params.append(voucher_no)
-    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-    params.append(min(max(1, int(limit or 300)), 1000))
-
+        clauses.append("voucher_no LIKE %s")
+        params.append(pagination.make_like(voucher_no))
+    if search:
+        like = pagination.make_like(search)
+        clauses.append("(item_code LIKE %s OR voucher_no LIKE %s OR voucher_type LIKE %s OR warehouse LIKE %s)")
+        params.extend([like, like, like, like])
+    where_sql = pagination.build_where(clauses)
     with connection.cursor() as cursor:
+        cursor.execute(f"SELECT COUNT(*) FROM stock_moves {where_sql}", params)
+        total = int((cursor.fetchone() or [0])[0] or 0)
         cursor.execute(
             f"""
             SELECT id, voucher_type, voucher_no, posting_date, posting_time,
@@ -266,9 +272,9 @@ def list_stock_moves(
             FROM stock_moves
             {where_sql}
             ORDER BY id DESC
-            LIMIT %s
+            LIMIT %s OFFSET %s
             """,
-            params,
+            params + [int(limit), int(offset)],
         )
         cols = [c[0] for c in cursor.description]
         results = []
@@ -282,7 +288,25 @@ def list_stock_moves(
                 else:
                     d[k] = v
             results.append(d)
-        return results
+    return pagination.paginated_envelope(results, total, int(limit), int(offset))
+
+
+def list_stock_moves(
+    *,
+    item_code: str = "",
+    warehouse: str = "",
+    voucher_type: str = "",
+    voucher_no: str = "",
+    limit: int = 300,
+) -> list[dict]:
+    return list_stock_moves_paginated(
+        item_code=item_code,
+        warehouse=warehouse,
+        voucher_type=voucher_type,
+        voucher_no=voucher_no,
+        limit=min(max(1, int(limit or 300)), 1000),
+        offset=0,
+    )["results"]
 
 
 def list_stock_bins(item_code: str = "", warehouse: str = "") -> list[dict]:

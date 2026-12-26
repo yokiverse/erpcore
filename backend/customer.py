@@ -342,11 +342,29 @@ def _update_customer(customer_code: str, payload: dict) -> dict:
     }
 
 
-def _list_customers() -> list[dict]:
+def _list_customers(params=None) -> dict:
+    import pagination
     ensure_customer_tables()
+    limit, offset = pagination.parse_pagination(params, allow_all=True)
+    clauses, args = [], []
+    q = pagination.clean_search(params)
+    if q:
+        like = pagination.make_like(q)
+        clauses.append("(c.customer_code LIKE %s OR c.customer_name LIKE %s)")
+        args.extend([like, like])
+    st = pagination.clean_status(params)
+    if st == "Active":
+        clauses.append("c.disabled = 0 AND c.is_frozen = 0")
+    elif st == "Disabled":
+        clauses.append("c.disabled = 1")
+    elif st == "Frozen":
+        clauses.append("c.is_frozen = 1")
+    where_sql = pagination.build_where(clauses)
     with connection.cursor() as cursor:
+        cursor.execute(f"SELECT COUNT(*) FROM customer c {where_sql}", args)
+        total = int((cursor.fetchone() or [0])[0] or 0)
         cursor.execute(
-            """
+            f"""
             SELECT
                 c.*,
                 COALESCE(pc.contact_name, '') AS primary_contact_name,
@@ -357,10 +375,14 @@ def _list_customers() -> list[dict]:
             FROM customer c
             LEFT JOIN customer_contact_details pc
                 ON pc.parent_id = c.id AND pc.is_primary = 1
+            {where_sql}
             ORDER BY c.id DESC
-            """
+            LIMIT %s OFFSET %s
+            """,
+            args + [limit, offset],
         )
-        return _rows_to_dicts(cursor)
+        rows = _rows_to_dicts(cursor)
+    return pagination.paginated_envelope(rows, total, limit, offset)
 
 
 def _get_customer(customer_code: str) -> dict | None:
@@ -404,7 +426,7 @@ def _wrap(fn, ok_status=http_status.HTTP_200_OK):
 def customers_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_customer(request.data or {}), http_status.HTTP_201_CREATED)
-    return _wrap(lambda: {"results": _list_customers()})
+    return _wrap(lambda: _list_customers(request.query_params))
 
 
 @api_view(["GET", "PUT"])
@@ -1262,14 +1284,26 @@ def crm_leads_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_lead(request.data or {}), http_status.HTTP_201_CREATED)
     def _list():
+        import pagination
         ensure_crm_tables()
-        st = request.query_params.get("status")
+        p = request.query_params
+        limit, offset = pagination.parse_pagination(p, allow_all=True)
+        clauses, args = [], []
+        st = pagination.clean_status(p)
+        if st:
+            clauses.append("status = %s"); args.append(st)
+        q = pagination.clean_search(p)
+        if q:
+            like = pagination.make_like(q)
+            clauses.append("(doc_no LIKE %s OR lead_name LIKE %s OR company_name LIKE %s OR email LIKE %s OR mobile LIKE %s)")
+            args.extend([like, like, like, like, like])
+        where_sql = pagination.build_where(clauses)
         with connection.cursor() as cursor:
-            if st and st != "All":
-                cursor.execute("SELECT * FROM crm_lead WHERE status=%s ORDER BY id DESC LIMIT 300", [st])
-            else:
-                cursor.execute("SELECT * FROM crm_lead ORDER BY id DESC LIMIT 300")
-            return {"results": _rows_to_dicts(cursor)}
+            cursor.execute(f"SELECT COUNT(*) FROM crm_lead {where_sql}", args)
+            total = int((cursor.fetchone() or [0])[0] or 0)
+            cursor.execute(f"SELECT * FROM crm_lead {where_sql} ORDER BY id DESC LIMIT %s OFFSET %s", args + [limit, offset])
+            rows = _rows_to_dicts(cursor)
+        return pagination.paginated_envelope(rows, total, limit, offset)
     return _wrap(_list)
 
 
@@ -1351,10 +1385,28 @@ def crm_opportunities_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_opportunity(request.data or {}), http_status.HTTP_201_CREATED)
     def _list():
+        import pagination
         ensure_crm_tables()
+        p = request.query_params
+        limit, offset = pagination.parse_pagination(p, allow_all=True)
+        clauses, args = [], []
+        st = pagination.clean_status(p)
+        if st:
+            clauses.append("status = %s"); args.append(st)
+        if p.get("sales_stage") and p.get("sales_stage") != "All":
+            clauses.append("sales_stage = %s"); args.append(p.get("sales_stage"))
+        q = pagination.clean_search(p)
+        if q:
+            like = pagination.make_like(q)
+            clauses.append("(doc_no LIKE %s OR title LIKE %s OR party_name LIKE %s)")
+            args.extend([like, like, like])
+        where_sql = pagination.build_where(clauses)
         with connection.cursor() as cursor:
-            cursor.execute("SELECT * FROM crm_opportunity ORDER BY id DESC LIMIT 300")
-            return {"results": _rows_to_dicts(cursor)}
+            cursor.execute(f"SELECT COUNT(*) FROM crm_opportunity {where_sql}", args)
+            total = int((cursor.fetchone() or [0])[0] or 0)
+            cursor.execute(f"SELECT * FROM crm_opportunity {where_sql} ORDER BY id DESC LIMIT %s OFFSET %s", args + [limit, offset])
+            rows = _rows_to_dicts(cursor)
+        return pagination.paginated_envelope(rows, total, limit, offset)
     return _wrap(_list)
 
 
@@ -1441,10 +1493,26 @@ def crm_quotations_view(request):
     if request.method == "POST":
         return _wrap(lambda: _create_quotation(request.data or {}), http_status.HTTP_201_CREATED)
     def _list():
+        import pagination
         ensure_crm_tables()
+        p = request.query_params
+        limit, offset = pagination.parse_pagination(p, allow_all=True)
+        clauses, args = [], []
+        st = pagination.clean_status(p)
+        if st:
+            clauses.append("status = %s"); args.append(st)
+        q = pagination.clean_search(p)
+        if q:
+            like = pagination.make_like(q)
+            clauses.append("(doc_no LIKE %s OR party_name LIKE %s)")
+            args.extend([like, like])
+        where_sql = pagination.build_where(clauses)
         with connection.cursor() as cursor:
-            cursor.execute("SELECT * FROM crm_quotation ORDER BY id DESC LIMIT 300")
-            return {"results": _rows_to_dicts(cursor)}
+            cursor.execute(f"SELECT COUNT(*) FROM crm_quotation {where_sql}", args)
+            total = int((cursor.fetchone() or [0])[0] or 0)
+            cursor.execute(f"SELECT * FROM crm_quotation {where_sql} ORDER BY id DESC LIMIT %s OFFSET %s", args + [limit, offset])
+            rows = _rows_to_dicts(cursor)
+        return pagination.paginated_envelope(rows, total, limit, offset)
     return _wrap(_list)
 
 
@@ -1598,13 +1666,20 @@ def crm_activities_view(request):
         return _wrap(_add, http_status.HTTP_201_CREATED)
 
     def _list():
+        import pagination
         ensure_crm_tables()
         p = request.query_params
+        limit, offset = pagination.parse_pagination(p, allow_all=True)
         clauses, params = [], []
         if p.get("reference_type"):
             clauses.append("reference_type=%s"); params.append(p["reference_type"])
         if p.get("reference_no"):
             clauses.append("reference_no=%s"); params.append(p["reference_no"])
+        q = pagination.clean_search(p)
+        if q:
+            like = pagination.make_like(q)
+            clauses.append("(subject LIKE %s OR reference_no LIKE %s OR reference_name LIKE %s)")
+            params.extend([like, like, like])
         filt = p.get("filter")
         today_str = _crm_date.today().isoformat()
         if filt == "overdue":
@@ -1615,10 +1690,16 @@ def crm_activities_view(request):
             clauses.append("status='Open' AND due_date > %s"); params.append(today_str)
         elif filt == "completed":
             clauses.append("status='Completed'")
-        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        where = pagination.build_where(clauses)
         with connection.cursor() as cursor:
-            cursor.execute(f"SELECT * FROM crm_activity {where} ORDER BY CASE WHEN status='Open' THEN 0 ELSE 1 END, due_date ASC, id DESC LIMIT 300", params)
-            return {"results": _rows_to_dicts(cursor)}
+            cursor.execute(f"SELECT COUNT(*) FROM crm_activity {where}", params)
+            total = int((cursor.fetchone() or [0])[0] or 0)
+            cursor.execute(
+                f"SELECT * FROM crm_activity {where} ORDER BY CASE WHEN status='Open' THEN 0 ELSE 1 END, due_date ASC, id DESC LIMIT %s OFFSET %s",
+                params + [limit, offset],
+            )
+            rows = _rows_to_dicts(cursor)
+        return pagination.paginated_envelope(rows, total, limit, offset)
     return _wrap(_list)
 
 

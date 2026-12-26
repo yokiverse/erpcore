@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Plus, Trash2 } from 'lucide-react';
 import { FormSection, LabelTextBox, ActionButton } from '../../components/commonItems.tsx';
+import { usePermissions } from '../../components/permissions.js';
 import {
   fetchDepartments,
   createDepartment,
@@ -13,6 +14,9 @@ import {
 import { getTodayISO } from '../hrmConstants.js';
 
 export default function TabHrmSetup() {
+  const { canCreate, canDelete } = usePermissions();
+  const canCreateSetup = canCreate('hrm.setup');
+  const canDeleteSetup = canDelete('hrm.setup');
   const [departments, setDepartments] = useState([]);
   const [designations, setDesignations] = useState([]);
   const [holidays, setHolidays] = useState([]);
@@ -73,11 +77,13 @@ export default function TabHrmSetup() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
         <FormSection title="Departments" columns={1}>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'end' }}>
-            <LabelTextBox label="Name" size="sm" value={deptName} onChange={(e) => setDeptName(e.target.value)} placeholder="e.g. Engineering" />
-            <LabelTextBox label="Description" size="sm" value={deptDesc} onChange={(e) => setDeptDesc(e.target.value)} placeholder="Optional" />
-            <ActionButton size="sm" variant="primary" icon={<Plus size={14} />} label="Add" onClick={handleAddDept} />
-          </div>
+          {canCreateSetup && (
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'end' }}>
+              <LabelTextBox label="Name" size="sm" value={deptName} onChange={(e) => setDeptName(e.target.value)} placeholder="e.g. Engineering" />
+              <LabelTextBox label="Description" size="sm" value={deptDesc} onChange={(e) => setDeptDesc(e.target.value)} placeholder="Optional" />
+              <ActionButton size="sm" variant="primary" icon={<Plus size={14} />} label="Add" onClick={handleAddDept} />
+            </div>
+          )}
           <div className="erp-list-table-wrap" style={{ marginTop: '10px' }}>
             <table className="erp-list-table">
               <thead><tr><th>Department</th><th>Description</th></tr></thead>
@@ -91,11 +97,13 @@ export default function TabHrmSetup() {
         </FormSection>
 
         <FormSection title="Designations" columns={1}>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'end' }}>
-            <LabelTextBox label="Title" size="sm" value={desigName} onChange={(e) => setDesigName(e.target.value)} placeholder="e.g. Manager" />
-            <LabelTextBox label="Description" size="sm" value={desigDesc} onChange={(e) => setDesigDesc(e.target.value)} placeholder="Optional" />
-            <ActionButton size="sm" variant="primary" icon={<Plus size={14} />} label="Add" onClick={handleAddDesig} />
-          </div>
+          {canCreateSetup && (
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'end' }}>
+              <LabelTextBox label="Title" size="sm" value={desigName} onChange={(e) => setDesigName(e.target.value)} placeholder="e.g. Manager" />
+              <LabelTextBox label="Description" size="sm" value={desigDesc} onChange={(e) => setDesigDesc(e.target.value)} placeholder="Optional" />
+              <ActionButton size="sm" variant="primary" icon={<Plus size={14} />} label="Add" onClick={handleAddDesig} />
+            </div>
+          )}
           <div className="erp-list-table-wrap" style={{ marginTop: '10px' }}>
             <table className="erp-list-table">
               <thead><tr><th>Designation</th><th>Description</th></tr></thead>
@@ -112,11 +120,13 @@ export default function TabHrmSetup() {
       </div>
 
       <FormSection title="Holiday List" description="Holidays & Sundays are automatically excluded from Payroll working days and leave counts.">
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'end', maxWidth: '620px' }}>
-          <LabelTextBox label="Holiday Date" size="sm" type="date" value={holDate} onChange={(e) => setHolDate(e.target.value)} />
-          <LabelTextBox label="Holiday Title" size="sm" value={holTitle} onChange={(e) => setHolTitle(e.target.value)} placeholder="e.g. Pongal / Independence Day" />
-          <ActionButton size="sm" variant="primary" icon={<Plus size={14} />} label="Add Holiday" onClick={handleAddHoliday} />
-        </div>
+        {canCreateSetup && (
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'end', maxWidth: '620px' }}>
+            <LabelTextBox label="Holiday Date" size="sm" type="date" value={holDate} onChange={(e) => setHolDate(e.target.value)} />
+            <LabelTextBox label="Holiday Title" size="sm" value={holTitle} onChange={(e) => setHolTitle(e.target.value)} placeholder="e.g. Pongal / Independence Day" />
+            <ActionButton size="sm" variant="primary" icon={<Plus size={14} />} label="Add Holiday" onClick={handleAddHoliday} />
+          </div>
+        )}
         <div className="erp-list-table-wrap" style={{ marginTop: '10px' }}>
           <table className="erp-list-table">
             <thead><tr><th>Date</th><th>Holiday</th><th></th></tr></thead>
@@ -128,7 +138,9 @@ export default function TabHrmSetup() {
                   <td>{h.holiday_date}</td>
                   <td><strong>{h.title}</strong></td>
                   <td style={{ width: '48px' }}>
-                    <ActionButton size="sm" variant="ghost" iconOnly title="Delete holiday" icon={<Trash2 size={14} />} onClick={async () => { await deleteHoliday(h.id); loadAll(); }} />
+                    {canDeleteSetup && (
+                      <ActionButton size="sm" variant="ghost" iconOnly title="Delete holiday" icon={<Trash2 size={14} />} onClick={async () => { await deleteHoliday(h.id); loadAll(); }} />
+                    )}
                   </td>
                 </tr>
               ))}

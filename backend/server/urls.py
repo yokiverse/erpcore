@@ -15,6 +15,7 @@ import accounts
 import reports
 import dashboard
 import activity_log
+import permissions_rbac
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -93,6 +94,11 @@ urlpatterns = [
     path('api/auth/logout/', auth_saas.logout_view, name='auth-logout'),
     path('api/auth/me/', auth_saas.me_view, name='auth-me'),
     path('api/company/users/', auth_saas.company_users_view, name='company-users'),
+    # Granular User Permissions & RBAC endpoints (single-file permissions_rbac.py)
+    path('api/company/permissions/catalog/', permissions_rbac.permissions_catalog_view, name='permissions-catalog'),
+    path('api/company/permissions/me/', permissions_rbac.my_permissions_view, name='permissions-me'),
+    path('api/company/permissions/<int:user_id>/preset/', permissions_rbac.user_permissions_preset_view, name='permissions-user-preset'),
+    path('api/company/permissions/<int:user_id>/', permissions_rbac.user_permissions_detail_view, name='permissions-user-detail'),
 
     # Manufacturing module endpoints (single-file manufacturing.py)
     path('api/manufacturing/boms/', manufacturing.boms_view, name='mfg-boms'),

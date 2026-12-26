@@ -24,9 +24,16 @@ import {
   Monitor,
   Sparkles,
   LayoutTemplate,
+  ShieldAlert,
 } from 'lucide-react';
 import { routes, matchRoute, navigate, normalizePath } from './route.js';
 import { fetchMe, getStoredToken, logoutUser } from './components/auth.js';
+import {
+  PermissionsProvider,
+  MODULE_RESOURCE_KEYS,
+  fetchMyPermissions,
+} from './components/permissions.js';
+import { queryClient } from './components/queryClient.js';
 import LandingPage from './pages/LandingPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import SignupPage from './pages/SignupPage.jsx';
@@ -94,6 +101,7 @@ export function PortalLayout() {
     checking: Boolean(getStoredToken()),
     user: null,
     company: null,
+    permissions: null,
   }));
 
   const updateUiPref = (key, value) => {
@@ -124,7 +132,8 @@ export function PortalLayout() {
       setPathname(normalizePath(window.location.pathname));
     };
     const handleUnauthorized = () => {
-      setAuthState({ checking: false, user: null, company: null });
+      queryClient.clear();
+      setAuthState({ checking: false, user: null, company: null, permissions: null });
       navigate('/login');
     };
     window.addEventListener('popstate', handleLocationChange);
@@ -141,9 +150,14 @@ export function PortalLayout() {
     fetchMe().then((res) => {
       if (!active) return;
       if (res.ok && res.data?.user && res.data?.company) {
-        setAuthState({ checking: false, user: res.data.user, company: res.data.company });
+        setAuthState({
+          checking: false,
+          user: res.data.user,
+          company: res.data.company,
+          permissions: res.data.permissions || null,
+        });
       } else {
-        setAuthState({ checking: false, user: null, company: null });
+        setAuthState({ checking: false, user: null, company: null, permissions: null });
       }
     });
     return () => {
@@ -153,25 +167,52 @@ export function PortalLayout() {
 
   const isAuthenticated = Boolean(authState.user && authState.company);
 
+  const canAccessPath = (routePath, permState) => {
+    if (!permState) return true;
+    if (permState.is_owner || permState.role === 'Owner') return true;
+    const keys = MODULE_RESOURCE_KEYS[routePath];
+    if (!keys || keys.length === 0) return true;
+    const perms = permState.permissions || {};
+    return keys.some((rk) => Boolean(perms[rk]?.read));
+  };
+
   useEffect(() => {
     if (authState.checking) return;
     if (!isAuthenticated && !PUBLIC_PATHS.has(pathname)) {
       window.history.replaceState({}, '', '/login');
       window.dispatchEvent(new PopStateEvent('popstate'));
     } else if (isAuthenticated && PUBLIC_PATHS.has(pathname)) {
-      window.history.replaceState({}, '', '/dashboard');
+      const firstAllowed =
+        routes.find((r) => canAccessPath(r.path, authState.permissions))?.path || '/dashboard';
+      window.history.replaceState({}, '', firstAllowed);
       window.dispatchEvent(new PopStateEvent('popstate'));
     }
-  }, [authState.checking, isAuthenticated, pathname]);
+  }, [authState.checking, authState.permissions, isAuthenticated, pathname]);
 
   const handleAuthenticated = (data) => {
-    setAuthState({ checking: false, user: data.user, company: data.company });
-    navigate('/dashboard');
+    const perms = data.permissions || null;
+    setAuthState({
+      checking: false,
+      user: data.user,
+      company: data.company,
+      permissions: perms,
+    });
+    const firstAllowed =
+      routes.find((r) => canAccessPath(r.path, perms))?.path || '/dashboard';
+    navigate(firstAllowed);
+  };
+
+  const refreshPermissions = async () => {
+    const res = await fetchMyPermissions();
+    if (res.ok && res.data) {
+      setAuthState((prev) => ({ ...prev, permissions: res.data }));
+    }
   };
 
   const handleLogout = async () => {
     await logoutUser();
-    setAuthState({ checking: false, user: null, company: null });
+    queryClient.clear();
+    setAuthState({ checking: false, user: null, company: null, permissions: null });
     navigate('/');
   };
 
@@ -190,12 +231,15 @@ export function PortalLayout() {
     return <LandingPage />;
   }
 
-  const defaultRoute = routes[0];
+  const visibleRoutes = routes.filter((r) => canAccessPath(r.path, authState.permissions));
+  const defaultRoute = visibleRoutes[0] || routes[0];
   const matchedRoute = matchRoute(pathname);
   const activeRoute = matchedRoute || defaultRoute;
-  const ActiveComponent = activeRoute?.component ?? null;
+  const isRouteAllowed = activeRoute ? canAccessPath(activeRoute.path, authState.permissions) : false;
+  const ActiveComponent = isRouteAllowed ? activeRoute?.component ?? null : null;
 
   return (
+    <PermissionsProvider value={authState.permissions} onRefresh={refreshPermissions}>
     <div className="erp-shell">
       <aside className="erp-sidebar" aria-label="Sidebar Navigation">
         <div className="erp-brand">
@@ -210,7 +254,7 @@ export function PortalLayout() {
 
         <div className="erp-nav-section-label">Modules</div>
         <nav className="erp-sidebar-nav" aria-label="Main Modules">
-          {routes.map((route) => {
+          {visibleRoutes.map((route) => {
             const isActive = activeRoute?.path === route.path;
             const Icon = ROUTE_ICONS[route.path] || LayoutGrid;
             return (
@@ -287,7 +331,47 @@ export function PortalLayout() {
         </header>
 
         <main className="erp-content-area">
-          {ActiveComponent ? <ActiveComponent currentUser={authState.user} /> : null}
+          {ActiveComponent ? (
+            <ActiveComponent currentUser={authState.user} />
+          ) : (
+            <section className="erp-module">
+              <div
+                className="erp-module-card"
+                style={{
+                  padding: '48px 28px',
+                  textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '12px',
+                }}
+              >
+                <ShieldAlert size={36} color="#dc2626" />
+                <h1 className="erp-module-title" style={{ margin: 0 }}>Access Restricted</h1>
+                <p className="erp-module-subtitle" style={{ margin: 0, maxWidth: '460px' }}>
+                  Your account does not have permission to view <strong>{activeRoute?.name || 'this module'}</strong>. Contact your company Owner or Admin to request access.
+                </p>
+                {visibleRoutes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(visibleRoutes[0].path)}
+                    style={{
+                      marginTop: '8px',
+                      padding: '8px 16px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      background: '#fff',
+                      color: '#0f172a',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Go to {visibleRoutes[0].name}
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
         </main>
       </div>
 
@@ -425,6 +509,7 @@ export function PortalLayout() {
         </div>
       )}
     </div>
+    </PermissionsProvider>
   );
 }
 

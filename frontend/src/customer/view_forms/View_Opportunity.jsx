@@ -7,8 +7,12 @@ import {
   markOpportunityLost,
 } from '../../components/customer.js';
 import { CRM_STATUS_STYLES, formatMoney } from '../customerConstants.js';
+import { usePermissions } from '../../components/permissions.js';
 
 export default function ViewOpportunity({ docNo, onClose, onEdit, onMakeQuotation, onLogActivity, onChanged }) {
+  const { canCreate, canEdit } = usePermissions();
+  const canEditDoc = canEdit('crm.opportunities');
+  const canCreateCust = canCreate('crm.customers');
   const [doc, setDoc] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -56,21 +60,27 @@ export default function ViewOpportunity({ docNo, onClose, onEdit, onMakeQuotatio
               {doc.status} · {doc.sales_stage} ({Number(doc.probability)}%)
             </span>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <ActionButton size="sm" variant="secondary" onClick={() => onLogActivity?.('Opportunity', doc.doc_no, doc.title)}>
-                <PhoneCall size={13} /> Log Activity
-              </ActionButton>
-              <ActionButton size="sm" variant="secondary" onClick={() => onEdit?.(doc.doc_no)}>
-                <Pencil size={13} /> Edit
-              </ActionButton>
-              {doc.opportunity_from === 'Lead' && !doc.converted_customer_code && (
+              {onLogActivity && (
+                <ActionButton size="sm" variant="secondary" onClick={() => onLogActivity('Opportunity', doc.doc_no, doc.title)}>
+                  <PhoneCall size={13} /> Log Activity
+                </ActionButton>
+              )}
+              {onEdit && (
+                <ActionButton size="sm" variant="secondary" onClick={() => onEdit(doc.doc_no)}>
+                  <Pencil size={13} /> Edit
+                </ActionButton>
+              )}
+              {canCreateCust && doc.opportunity_from === 'Lead' && !doc.converted_customer_code && (
                 <ActionButton size="sm" variant="secondary" onClick={handleConvertCustomer}>
                   <UserCheck size={13} /> Convert to Customer
                 </ActionButton>
               )}
-              <ActionButton size="sm" variant="primary" onClick={() => onMakeQuotation?.(doc)}>
-                <FileText size={13} /> Make Quotation
-              </ActionButton>
-              {doc.status !== 'Lost' && doc.status !== 'Converted' && (
+              {onMakeQuotation && (
+                <ActionButton size="sm" variant="primary" onClick={() => onMakeQuotation(doc)}>
+                  <FileText size={13} /> Make Quotation
+                </ActionButton>
+              )}
+              {canEditDoc && doc.status !== 'Lost' && doc.status !== 'Converted' && (
                 <ActionButton size="sm" variant="secondary" onClick={handleLost}>
                   <XCircle size={13} /> Mark Lost
                 </ActionButton>

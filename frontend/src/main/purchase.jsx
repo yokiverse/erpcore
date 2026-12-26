@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ClipboardList,
   PackageCheck,
@@ -6,6 +6,7 @@ import {
   CreditCard,
   RotateCcw,
 } from 'lucide-react';
+import { usePermissions } from '../components/permissions.js';
 import TabPurchaseOrder from '../purchase/tab_forms/Tab_Purchase_Order.jsx';
 import TabPurchaseReceipt from '../purchase/tab_forms/Tab_Purchase_Receipt.jsx';
 import TabPurchaseInvoice from '../purchase/tab_forms/Tab_Purchase_Invoice.jsx';
@@ -13,22 +14,28 @@ import TabPurchasePayment from '../purchase/tab_forms/Tab_Purchase_Payment.jsx';
 import TabPurchaseReturn from '../purchase/tab_forms/Tab_Purchase_Return.jsx';
 
 const PURCHASE_TABS = [
-  { id: 'order', label: 'Purchase Order', Icon: ClipboardList, Component: TabPurchaseOrder },
-  { id: 'receipt', label: 'Receipt', Icon: PackageCheck, Component: TabPurchaseReceipt },
-  { id: 'invoice', label: 'Invoice', Icon: FileText, Component: TabPurchaseInvoice },
-  { id: 'payment', label: 'Payment', Icon: CreditCard, Component: TabPurchasePayment },
-  { id: 'return', label: 'Return', Icon: RotateCcw, Component: TabPurchaseReturn },
+  { id: 'order', label: 'Purchase Order', resourceKey: 'purchase.order', Icon: ClipboardList, Component: TabPurchaseOrder },
+  { id: 'receipt', label: 'Receipt', resourceKey: 'purchase.receipt', Icon: PackageCheck, Component: TabPurchaseReceipt },
+  { id: 'invoice', label: 'Invoice', resourceKey: 'purchase.invoice', Icon: FileText, Component: TabPurchaseInvoice },
+  { id: 'payment', label: 'Payment', resourceKey: 'purchase.payment', Icon: CreditCard, Component: TabPurchasePayment },
+  { id: 'return', label: 'Return', resourceKey: 'purchase.return', Icon: RotateCcw, Component: TabPurchaseReturn },
 ];
 
 export function Purchase({ defaultTab = 'order' }) {
+  const { canRead } = usePermissions();
+  const visibleTabs = useMemo(
+    () => PURCHASE_TABS.filter((tab) => canRead(tab.resourceKey)),
+    [canRead]
+  );
+
   const initialTab = PURCHASE_TABS.some((tab) => tab.id === defaultTab)
     ? defaultTab
     : PURCHASE_TABS[0].id;
   const [activeTabId, setActiveTabId] = useState(initialTab);
   const [pendingPrefill, setPendingPrefill] = useState(null);
 
-  const activeTab = PURCHASE_TABS.find((tab) => tab.id === activeTabId) || PURCHASE_TABS[0];
-  const ActiveComponent = activeTab.Component;
+  const activeTab = visibleTabs.find((tab) => tab.id === activeTabId) || visibleTabs[0] || null;
+  const ActiveComponent = activeTab?.Component || null;
 
   const handleTabClick = (tabId) => {
     setPendingPrefill(null);
@@ -36,7 +43,7 @@ export function Purchase({ defaultTab = 'order' }) {
   };
 
   const handleMakeAction = (targetTabId, sourceDocNo, sourceType) => {
-    if (!PURCHASE_TABS.some((tab) => tab.id === targetTabId)) return;
+    if (!visibleTabs.some((tab) => tab.id === targetTabId)) return;
     setPendingPrefill({
       targetTab: targetTabId,
       sourceType,
@@ -47,7 +54,7 @@ export function Purchase({ defaultTab = 'order' }) {
   };
 
   const activePrefill =
-    pendingPrefill && pendingPrefill.targetTab === activeTab.id
+    activeTab && pendingPrefill && pendingPrefill.targetTab === activeTab.id
       ? pendingPrefill
       : null;
 
@@ -62,8 +69,8 @@ export function Purchase({ defaultTab = 'order' }) {
 
       <div className="erp-module-card">
         <div role="tablist" aria-label="Purchase Tabs" className="erp-tabs-bar">
-          {PURCHASE_TABS.map((tab) => {
-            const isActive = tab.id === activeTab.id;
+          {visibleTabs.map((tab) => {
+            const isActive = activeTab && tab.id === activeTab.id;
             const Icon = tab.Icon;
             return (
               <button
@@ -83,18 +90,24 @@ export function Purchase({ defaultTab = 'order' }) {
           })}
         </div>
 
-        <div
-          id={`purchase-panel-${activeTab.id}`}
-          role="tabpanel"
-          aria-labelledby={`purchase-tab-${activeTab.id}`}
-          className="erp-tab-panel"
-        >
-          <ActiveComponent
-            prefill={activePrefill}
-            onClearPrefill={() => setPendingPrefill(null)}
-            onMakeAction={handleMakeAction}
-          />
-        </div>
+        {activeTab && ActiveComponent ? (
+          <div
+            id={`purchase-panel-${activeTab.id}`}
+            role="tabpanel"
+            aria-labelledby={`purchase-tab-${activeTab.id}`}
+            className="erp-tab-panel"
+          >
+            <ActiveComponent
+              prefill={activePrefill}
+              onClearPrefill={() => setPendingPrefill(null)}
+              onMakeAction={handleMakeAction}
+            />
+          </div>
+        ) : (
+          <div className="erp-tab-panel">
+            <div className="erp-empty-workspace">No Purchase tabs are accessible for your account.</div>
+          </div>
+        )}
       </div>
     </section>
   );

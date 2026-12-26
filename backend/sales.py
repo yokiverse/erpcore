@@ -2212,21 +2212,45 @@ def _update_sales_return(doc_no: str, payload: dict) -> dict:
 # ============================================================================
 # 4. GENERIC READ HELPERS
 # ============================================================================
-def _list_sales_documents(table_name: str, date_col: str) -> list[dict]:
+def _list_sales_documents(table_name: str, date_col: str, params=None) -> dict:
+    import pagination
     ensure_sales_tables()
     details_table, _ = _ALLOWED_TABLES[table_name]
+    limit, offset = pagination.parse_pagination(params, allow_all=True)
+    clauses, args = [], []
+    st = pagination.clean_status(params)
+    if st:
+        clauses.append("m.status = %s")
+        args.append(st)
+    q = pagination.clean_search(params)
+    if q:
+        like = pagination.make_like(q)
+        clauses.append("(m.doc_no LIKE %s OR m.customer_name LIKE %s OR m.customer_code LIKE %s)")
+        args.extend([like, like, like])
+    if params and params.get("from_date"):
+        clauses.append(f"m.{date_col} >= %s")
+        args.append(params.get("from_date"))
+    if params and params.get("to_date"):
+        clauses.append(f"m.{date_col} <= %s")
+        args.append(params.get("to_date"))
+    where_sql = pagination.build_where(clauses)
     with connection.cursor() as cursor:
+        cursor.execute(f"SELECT COUNT(*) FROM {table_name} m {where_sql}", args)
+        total = int((cursor.fetchone() or [0])[0] or 0)
         cursor.execute(
             f"""
             SELECT m.*, COUNT(d.id) AS details_count
             FROM {table_name} m
             LEFT JOIN {details_table} d ON d.parent_id = m.id
+            {where_sql}
             GROUP BY m.id
             ORDER BY m.id DESC
-            LIMIT 200
-            """
+            LIMIT %s OFFSET %s
+            """,
+            args + [limit, offset],
         )
-        return _rows_to_dicts(cursor)
+        rows = _rows_to_dicts(cursor)
+    return pagination.paginated_envelope(rows, total, limit, offset)
 
 
 def _get_sales_document(table_name: str, doc_no: str) -> dict | None:
@@ -2416,9 +2440,9 @@ def _handle_create(creator_fn, payload):
         return Response({"error": f"Database error: {exc}"}, status=http_status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-def _handle_list(table_name: str, date_col: str):
+def _handle_list(table_name: str, date_col: str, params=None):
     try:
-        return Response({"results": _list_sales_documents(table_name, date_col)})
+        return Response(_list_sales_documents(table_name, date_col, params))
     except Exception as exc:
         return Response({"error": f"Database error: {exc}"}, status=http_status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -2449,7 +2473,7 @@ def _handle_update(updater_fn, doc_no: str, payload):
 def sales_orders_view(request):
     if request.method == "POST":
         return _handle_create(_create_sales_order, request.data)
-    return _handle_list("sales_order", "transaction_date")
+    return _handle_list("sales_order", "transaction_date", request.query_params)
 
 
 @api_view(["GET", "PUT"])
@@ -2463,7 +2487,7 @@ def sales_order_detail_view(request, doc_no: str):
 def sales_deliveries_view(request):
     if request.method == "POST":
         return _handle_create(_create_sales_delivery, request.data)
-    return _handle_list("sales_delivery", "posting_date")
+    return _handle_list("sales_delivery", "posting_date", request.query_params)
 
 
 @api_view(["GET", "PUT"])
@@ -2477,7 +2501,7 @@ def sales_delivery_detail_view(request, doc_no: str):
 def sales_invoices_view(request):
     if request.method == "POST":
         return _handle_create(_create_sales_invoice, request.data)
-    return _handle_list("sales_invoice", "posting_date")
+    return _handle_list("sales_invoice", "posting_date", request.query_params)
 
 
 @api_view(["GET", "PUT"])
@@ -2491,7 +2515,7 @@ def sales_invoice_detail_view(request, doc_no: str):
 def sales_payments_view(request):
     if request.method == "POST":
         return _handle_create(_create_sales_payment, request.data)
-    return _handle_list("sales_payment", "posting_date")
+    return _handle_list("sales_payment", "posting_date", request.query_params)
 
 
 @api_view(["GET", "PUT"])
@@ -2505,7 +2529,7 @@ def sales_payment_detail_view(request, doc_no: str):
 def sales_returns_view(request):
     if request.method == "POST":
         return _handle_create(_create_sales_return, request.data)
-    return _handle_list("sales_return", "posting_date")
+    return _handle_list("sales_return", "posting_date", request.query_params)
 
 
 @api_view(["GET", "PUT"])

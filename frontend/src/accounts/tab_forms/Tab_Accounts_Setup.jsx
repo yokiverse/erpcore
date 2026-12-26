@@ -19,9 +19,15 @@ import {
   updateAccountSettings,
 } from '../../components/accounts.js';
 import CreateBankAccount from '../create_forms/Create_Bank_Account.jsx';
+import { usePermissions } from '../../components/permissions.js';
 import { MONTHS, SETUP_GROUPS, STATUS_COLORS, fmtMoney } from '../accountsConstants.js';
 
 export default function TabAccountsSetup() {
+  const { canCreate, canEdit } = usePermissions();
+  const canCreateSetup = canCreate('accounts.setup');
+  const canEditSetup = canEdit('accounts.setup');
+  const canCreateBank = canCreate('accounts.banking');
+  const canEditBank = canEdit('accounts.banking');
   const [settings, setSettings] = useState(null);
   const [allAccounts, setAllAccounts] = useState([]);
   const [periods, setPeriods] = useState([]);
@@ -139,9 +145,11 @@ export default function TabAccountsSetup() {
                 Configure which ledger accounts receive automatic postings from Sales, Purchase, Inventory, Manufacturing, and Payroll.
               </p>
             </div>
-            <ActionButton variant="primary" size="md" disabled={saving} onClick={handleSaveSettings}>
-              <Save size={15} /> {saving ? 'Saving...' : 'Save Setup'}
-            </ActionButton>
+            {canEditSetup && (
+              <ActionButton variant="primary" size="md" disabled={saving} onClick={handleSaveSettings}>
+                <Save size={15} /> {saving ? 'Saving...' : 'Save Setup'}
+              </ActionButton>
+            )}
           </div>
 
           <FormSection title="Posting Controls">
@@ -190,11 +198,13 @@ export default function TabAccountsSetup() {
 
       {/* Bank Accounts Registry */}
       <FormSection title="Bank & Cash Accounts">
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '12px' }}>
-          <ActionButton variant="secondary" size="sm" onClick={() => setBankModal(null)}>
-            <Plus size={14} /> Add Bank / Cash Account
-          </ActionButton>
-        </div>
+        {canCreateBank && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '12px' }}>
+            <ActionButton variant="secondary" size="sm" onClick={() => setBankModal(null)}>
+              <Plus size={14} /> Add Bank / Cash Account
+            </ActionButton>
+          </div>
+        )}
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
             <thead>
@@ -216,7 +226,7 @@ export default function TabAccountsSetup() {
                   <td style={{ padding: '8px 10px' }}>{b.gl_account_code}</td>
                   <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>{fmtMoney(b.book_balance, b.currency)}</td>
                   <td style={{ padding: '8px 10px', textAlign: 'right' }}>
-                    <ActionButton size="sm" variant="secondary" onClick={() => setBankModal(b)}>Edit</ActionButton>
+                    {canEditBank && <ActionButton size="sm" variant="secondary" onClick={() => setBankModal(b)}>Edit</ActionButton>}
                   </td>
                 </tr>
               ))}
@@ -227,12 +237,14 @@ export default function TabAccountsSetup() {
 
       {/* Fiscal Periods */}
       <FormSection title="Fiscal Periods" subtitle="Close past periods to prevent backdated postings.">
-        <form onSubmit={handleAddPeriod} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px', alignItems: 'end', marginBottom: '14px' }}>
-          <LabelTextBox label="Period Name" required value={newPeriod.period_name} onChange={(e) => setNewPeriod((p) => ({ ...p, period_name: e.target.value }))} placeholder="e.g., FY 2027-28" />
-          <LabelTextBox label="Start Date" required type="date" value={newPeriod.start_date} onChange={(e) => setNewPeriod((p) => ({ ...p, start_date: e.target.value }))} />
-          <LabelTextBox label="End Date" required type="date" value={newPeriod.end_date} onChange={(e) => setNewPeriod((p) => ({ ...p, end_date: e.target.value }))} />
-          <ActionButton type="submit" variant="secondary" size="md"><Plus size={14} /> Add Period</ActionButton>
-        </form>
+        {canCreateSetup && (
+          <form onSubmit={handleAddPeriod} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px', alignItems: 'end', marginBottom: '14px' }}>
+            <LabelTextBox label="Period Name" required value={newPeriod.period_name} onChange={(e) => setNewPeriod((p) => ({ ...p, period_name: e.target.value }))} placeholder="e.g., FY 2027-28" />
+            <LabelTextBox label="Start Date" required type="date" value={newPeriod.start_date} onChange={(e) => setNewPeriod((p) => ({ ...p, start_date: e.target.value }))} />
+            <LabelTextBox label="End Date" required type="date" value={newPeriod.end_date} onChange={(e) => setNewPeriod((p) => ({ ...p, end_date: e.target.value }))} />
+            <ActionButton type="submit" variant="secondary" size="md"><Plus size={14} /> Add Period</ActionButton>
+          </form>
+        )}
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
             <thead>
@@ -258,9 +270,11 @@ export default function TabAccountsSetup() {
                       </span>
                     </td>
                     <td style={{ padding: '8px 10px', textAlign: 'right' }}>
-                      <ActionButton size="sm" variant="secondary" onClick={() => handleTogglePeriod(p.id)}>
-                        {p.status === 'Open' ? <><Lock size={13} /> Close</> : <><Unlock size={13} /> Re-open</>}
-                      </ActionButton>
+                      {canEditSetup && (
+                        <ActionButton size="sm" variant="secondary" onClick={() => handleTogglePeriod(p.id)}>
+                          {p.status === 'Open' ? <><Lock size={13} /> Close</> : <><Unlock size={13} /> Re-open</>}
+                        </ActionButton>
+                      )}
                     </td>
                   </tr>
                 );
@@ -272,14 +286,16 @@ export default function TabAccountsSetup() {
 
       {/* Sync Existing Transactions */}
       <FormSection title="Sync Existing Transactions" subtitle="Safely check and post any earlier submitted vouchers that have not yet been recorded in the General Ledger.">
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <ActionButton variant="secondary" size="sm" onClick={() => handleBackfill(true)}>
-            <RefreshCw size={14} /> Preview Unposted
-          </ActionButton>
-          <ActionButton variant="primary" size="sm" onClick={() => handleBackfill(false)}>
-            Post Missing Entries
-          </ActionButton>
-        </div>
+        {canEditSetup && (
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <ActionButton variant="secondary" size="sm" onClick={() => handleBackfill(true)}>
+              <RefreshCw size={14} /> Preview Unposted
+            </ActionButton>
+            <ActionButton variant="primary" size="sm" onClick={() => handleBackfill(false)}>
+              Post Missing Entries
+            </ActionButton>
+          </div>
+        )}
         {backfillResult && (
           <div style={{ marginTop: '12px', padding: '12px', borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '0.83rem' }}>
             <strong>{backfillResult.dry_run ? 'Preview Result' : 'Sync Complete'}</strong>: {backfillResult.total_documents} document(s) — Sales Invoices: {backfillResult.sales_invoices}, Sales Payments: {backfillResult.sales_payments}, Deliveries: {backfillResult.sales_deliveries}, Purchase Invoices: {backfillResult.purchase_invoices}, Purchase Payments: {backfillResult.purchase_payments}, Receipts: {backfillResult.purchase_receipts}, Salary Slips: {backfillResult.salary_slips}.

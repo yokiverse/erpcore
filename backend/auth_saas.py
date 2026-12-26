@@ -30,6 +30,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 import db_migrate
+import permissions_rbac
 import tenant_db
 
 _SAAS_DDL = [
@@ -261,6 +262,13 @@ class TenantAuthMiddleware:
 
         tenant_db.set_current_tenant(resolved["company"]["db_name"])
         try:
+            # Enforce granular RBAC permissions for every protected API request
+            if any(path.startswith(p) for p in _PROTECTED_PREFIXES):
+                allowed, err_msg = permissions_rbac.check_request_permission(
+                    path, request.method, resolved["user"]
+                )
+                if not allowed:
+                    return JsonResponse({"error": err_msg}, status=403)
             return self.get_response(request)
         finally:
             tenant_db.clear_current_tenant()
@@ -357,6 +365,7 @@ def signup_view(request):
                 "company_name": company_name,
                 "currency": currency,
             },
+            "permissions": permissions_rbac.get_effective_permissions(user_id, "Owner"),
         },
         status=http_status.HTTP_201_CREATED,
     )
@@ -408,6 +417,12 @@ def login_view(request):
             cursor.execute("UPDATE saas_user SET last_login_at = NOW() WHERE id = %s", [user_id])
             token = _create_session(cursor, user_id=user_id, company_id=company_id, db_name=db_name)
 
+    tenant_db.set_current_tenant(db_name)
+    try:
+        effective_perms = permissions_rbac.get_effective_permissions(user_id, role)
+    finally:
+        tenant_db.clear_current_tenant()
+
     return Response({
         "token": token,
         "user": {"id": user_id, "full_name": full_name, "email": user_email, "role": role},
@@ -417,6 +432,7 @@ def login_view(request):
             "company_name": company_name,
             "currency": currency,
         },
+        "permissions": effective_perms,
     })
 
 
@@ -434,7 +450,11 @@ def logout_view(request):
 
 @api_view(["GET"])
 def me_view(request):
+    auth_user = getattr(request, "auth_user", None) or {}
     company = getattr(request, "auth_company", {})
+    effective_perms = permissions_rbac.get_effective_permissions(
+        auth_user.get("id"), auth_user.get("role")
+    )
     return Response({
         "user": getattr(request, "auth_user", None),
         "company": {
@@ -443,6 +463,7 @@ def me_view(request):
             "company_name": company.get("company_name"),
             "currency": company.get("currency"),
         },
+        "permissions": effective_perms,
     })
 
 
@@ -457,15 +478,27 @@ def company_users_view(request):
     main_conn = tenant_db.get_main_connection()
 
     if request.method == "GET":
+        import pagination
+        limit, offset = pagination.parse_pagination(request.query_params, allow_all=True)
+        q = pagination.clean_search(request.query_params)
+        clauses, args = ["company_id = %s"], [company_id]
+        if q:
+            like = pagination.make_like(q)
+            clauses.append("(full_name LIKE %s OR email LIKE %s OR role LIKE %s)")
+            args.extend([like, like, like])
+        where_sql = pagination.build_where(clauses)
         with main_conn.cursor() as cursor:
+            cursor.execute(f"SELECT COUNT(*) FROM saas_user {where_sql}", args)
+            total = int((cursor.fetchone() or [0])[0] or 0)
             cursor.execute(
-                """
+                f"""
                 SELECT id, full_name, email, role, is_active, last_login_at, created_at
                 FROM saas_user
-                WHERE company_id = %s
+                {where_sql}
                 ORDER BY id ASC
+                LIMIT %s OFFSET %s
                 """,
-                [company_id],
+                args + [limit, offset],
             )
             cols = [c[0] for c in cursor.description]
             results = []
@@ -474,12 +507,15 @@ def company_users_view(request):
                 for k, v in zip(cols, r):
                     d[k] = v.isoformat() if hasattr(v, "isoformat") else v
                 results.append(d)
-        return Response({"results": results})
+        return Response(pagination.paginated_envelope(results, total, limit, offset))
 
-    # POST: Only Owner or Admin can add users
-    if auth_user.get("role") not in {"Owner", "Admin"}:
+    # POST: Allowed for Owner/Admin or users granted `users.members` Create via RBAC middleware
+    allowed_create, err_create = permissions_rbac.check_request_permission(
+        "/api/company/users/", "POST", auth_user
+    )
+    if not allowed_create:
         return Response(
-            {"error": "Only Owner or Admin users can add new team members."},
+            {"error": err_create},
             status=http_status.HTTP_403_FORBIDDEN,
         )
 
@@ -490,6 +526,7 @@ def company_users_view(request):
     role = str(data.get("role") or "User").strip()
     if role not in {"Admin", "User"}:
         role = "User"
+    preset_key = str(data.get("preset") or "").strip().lower()
 
     if not full_name:
         return Response({"error": "Full Name is required."}, status=http_status.HTTP_400_BAD_REQUEST)
@@ -515,7 +552,28 @@ def company_users_view(request):
             )
             new_id = cursor.lastrowid
 
+    # Apply initial permission preset inside the company's tenant DB
+    applied_preset = None
+    if preset_key and preset_key in permissions_rbac._PRESET_KEYS:
+        permissions_rbac.apply_preset_to_user(
+            new_id, preset_key, updated_by_user_id=auth_user.get("id")
+        )
+        applied_preset = preset_key
+    elif role == "User":
+        # Default new standard users to Read-Only Viewer if no explicit preset was passed
+        permissions_rbac.apply_preset_to_user(
+            new_id, "read_only", updated_by_user_id=auth_user.get("id")
+        )
+        applied_preset = "read_only"
+
     return Response(
-        {"id": new_id, "full_name": full_name, "email": email, "role": role, "is_active": 1},
+        {
+            "id": new_id,
+            "full_name": full_name,
+            "email": email,
+            "role": role,
+            "is_active": 1,
+            "preset": applied_preset,
+        },
         status=http_status.HTTP_201_CREATED,
     )

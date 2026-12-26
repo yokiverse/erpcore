@@ -165,6 +165,7 @@ def _apply_erp_schema(cursor, *, include_saas_main: bool = False) -> list[str]:
     import hrm
     import inventory
     import manufacturing
+    import permissions_rbac
     import purchase
     import revision_engine
     import sales
@@ -276,6 +277,12 @@ def _apply_erp_schema(cursor, *, include_saas_main: bool = False) -> list[str]:
         cursor.execute(ddl)
     _record_migration(cursor, "0014_activity_log_module", "Append-only CRUD activity log with user_id, IP address, table, and redacted payload")
     applied.append("0014_activity_log_module")
+
+    # Step H6: Granular Per-User CRUD Permissions (1 table)
+    for ddl in permissions_rbac._PERMISSIONS_DDL:
+        cursor.execute(ddl)
+    _record_migration(cursor, "0015_user_permissions_module", "Per-user CRUD permission matrix across all modules and tabs")
+    applied.append("0015_user_permissions_module")
 
     # Step I: SaaS control-plane tables (main database ONLY)
     if include_saas_main:

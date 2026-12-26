@@ -11,8 +11,11 @@ import {
   toggleReconcileBankTransaction,
 } from '../../components/accounts.js';
 import { STATUS_COLORS, fmtMoney } from '../accountsConstants.js';
+import { usePermissions } from '../../components/permissions.js';
 
 export default function ViewBankTransaction({ docNo, onClose, onEdit, onAmend, onChanged }) {
+  const { canEdit } = usePermissions();
+  const canEditDoc = canEdit('accounts.banking');
   const [doc, setDoc] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -86,18 +89,18 @@ export default function ViewBankTransaction({ docNo, onClose, onEdit, onAmend, o
             </div>
 
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {doc.status === 'Submitted' && (
+              {canEditDoc && doc.status === 'Submitted' && (
                 <ActionButton size="sm" variant="secondary" disabled={working} onClick={handleToggleReconcile}>
                   <CheckCircle2 size={14} /> {doc.is_reconciled ? 'Unreconcile' : 'Mark Reconciled'}
                 </ActionButton>
               )}
-              {isManual && doc.status === 'Draft' && (
-                <ActionButton size="sm" variant="primary" onClick={() => onEdit?.(doc.doc_no)}>
+              {isManual && onEdit && doc.status === 'Draft' && (
+                <ActionButton size="sm" variant="primary" onClick={() => onEdit(doc.doc_no)}>
                   <Pencil size={14} /> Edit
                 </ActionButton>
               )}
-              {isManual && doc.status === 'Submitted' && (
-                <ActionButton size="sm" variant="secondary" onClick={() => onAmend?.(doc.doc_no)}>
+              {isManual && onAmend && doc.status === 'Submitted' && (
+                <ActionButton size="sm" variant="secondary" onClick={() => onAmend(doc.doc_no)}>
                   <RotateCcw size={14} /> Edit / Revise
                 </ActionButton>
               )}
